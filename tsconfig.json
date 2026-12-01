@@ -1,0 +1,24 @@
+// Base TypeScript config. Your editor and ESLint use this one.
+// It covers app code AND tests, but never outputs files (noEmit).
+// The real build uses tsconfig.build.json, which extends this file.
+{
+  "compilerOptions": {
+    // Which JavaScript version to output. Node 24 supports ES2023 fully.
+    "target": "ES2023",
+    // Use Node's ESM rules (e.g. imports need a ".js" ending).
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    // Only load type definitions for Node itself (not every @types package).
+    "types": ["node"],
+    // Turn on all of TypeScript's strict safety checks.
+    "strict": true,
+    // Treat each file as its own module, which tools like tsx and Vitest expect.
+    "isolatedModules": true,
+    "verbatimModuleSyntax": true,
+    // Don't type-check library .d.ts files (faster, avoids noise).
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true
+  },
+  "include": ["src", "tests"]
+}

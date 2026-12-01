@@ -1,0 +1,13 @@
+// Production build config, used by `npm run build`.
+// It reuses tsconfig.json but compiles ONLY src/ into dist/ (no tests).
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": false,
+    "rootDir": "src",
+    "outDir": "dist",
+    // Source maps let error stack traces point at your .ts lines.
+    "sourceMap": true
+  },
+  "include": ["src"]
+}
