@@ -1,0 +1,51 @@
+# CI: runs the same checks you run locally, automatically on GitHub.
+name: CI
+
+on:
+  # Check pull requests before they are merged into main.
+  pull_request:
+    branches: [main]
+  # Check main itself after each merge or push.
+  push:
+    branches: [main]
+
+# The job only reads the code, so give its token read-only access.
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    steps:
+      # Download the repo onto the fresh CI machine.
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      # Install Node 24 and reuse npm's download cache (keyed on package-lock.json).
+      - name: Set up Node 24
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      # Clean install of the exact versions in package-lock.json.
+      - name: Install dependencies
+        run: npm ci
+
+      # Cheapest checks first, so obvious problems fail fast.
+      - name: Check formatting
+        run: npx prettier --check .
+
+      - name: Lint
+        run: npm run lint
+
+      # Type-checks src AND tests (the build only covers src).
+      - name: Type-check
+        run: npx tsc -p tsconfig.json
+
+      - name: Test
+        run: npm test
+
+      # Last: prove the production build compiles.
+      - name: Build
+        run: npm run build
