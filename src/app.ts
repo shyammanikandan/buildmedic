@@ -6,5 +6,5 @@ export const app = express();
 
 // Health check: a simple route that says "the service is up".
 app.get("/health", (_req, res) => {
-  res.json({ status: "ok"          });
+  res.json({ status: "ok" });
 });
