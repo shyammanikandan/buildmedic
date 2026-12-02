@@ -1,23 +1,21 @@
-// Tests fetchFailedJobLogs with a FAKE Octokit. No network, never the real GitHub.
 import type { Octokit } from "@octokit/rest";
 import { describe, expect, it, vi } from "vitest";
 import { createGithubClient } from "../src/github/client.js";
 
-// Builds a fake with only the 3 members our code uses.
-// vi.fn() is a pretend function: it returns what we say and remembers its calls.
+// Builds a fake Octokit with only the 3 members our code uses, so tests never call GitHub.
 function fakeOctokit(jobs: { id: number; name: string; conclusion: string | null }[]) {
   const downloadJobLogsForWorkflowRun = vi.fn(({ job_id }: { job_id: number }) =>
     Promise.resolve({ data: `log for job ${job_id}` }),
   );
   const octokit = {
-    paginate: vi.fn().mockResolvedValue(jobs), // pretends to be "all pages of jobs"
+    paginate: vi.fn().mockResolvedValue(jobs),
     rest: {
       actions: {
-        listJobsForWorkflowRun: vi.fn(), // only handed to paginate, never called directly
+        listJobsForWorkflowRun: vi.fn(),
         downloadJobLogsForWorkflowRun,
       },
     },
-  } as unknown as Octokit; // "trust me, TypeScript: this fake is good enough"
+  } as unknown as Octokit;
 
   return { octokit, downloadJobLogsForWorkflowRun };
 }

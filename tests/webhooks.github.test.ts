@@ -5,7 +5,6 @@ import { createApp } from "../src/app.js";
 import { processFailedWorkflowRun } from "../src/webhooks/github.js";
 
 const TEST_SECRET = "test-secret";
-// A fake GitHub client, so the webhook never calls the real GitHub.
 const github = { fetchFailedJobLogs: vi.fn().mockResolvedValue([]) };
 const app = createApp(
   { port: 0, githubWebhookSecret: TEST_SECRET, githubToken: "test-token" },
@@ -17,6 +16,7 @@ function sign(body: string, secret: string): string {
   return "sha256=" + createHmac("sha256", secret).update(body).digest("hex");
 }
 
+// Builds a completed workflow_run payload with the given conclusion.
 function workflowRunBody(conclusion: string): string {
   return JSON.stringify({
     action: "completed",
@@ -94,7 +94,6 @@ describe("processFailedWorkflowRun", () => {
     const apiError = new Error("GitHub is down");
     const failingGithub = { fetchFailedJobLogs: vi.fn().mockRejectedValue(apiError) };
 
-    // Must resolve, not reject: a rejection here would crash the server.
     await expect(
       processFailedWorkflowRun(failingGithub, { runId: 12345, owner: "octo", repo: "repo" }),
     ).resolves.toBeUndefined();

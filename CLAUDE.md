@@ -35,29 +35,28 @@ Requires Node >= 24.
 ## Architecture and conventions
 
 - **App vs server split.** `src/app.ts` exports `createApp(config, deps)`. It never calls `listen()`, reads `process.env`, or creates network clients. `src/server.ts` is the only entry point:
-  - it calls `loadConfig(process.env)` from `src/config.ts`, which uses `requireEnv` to throw on a missing required variable;
+  - it calls `loadConfig(process.env)` from `src/config.ts`. That function parses the env with a Zod schema (`envSchema`), which also renames the vars to camelCase, and throws on missing or blank required variables;
   - it builds the real dependencies: `new Octokit({ auth: config.githubToken })` → `createGithubClient`. This is the only place the token is used;
   - then `createApp(config, { github })`;
   - then `listen()`.
 
-  New env vars go through `AppConfig` and `loadConfig`. New external services go into `AppDeps` as small interfaces.
+  New env vars are added to `envSchema`; `AppConfig` is inferred from it. New external services go into `createApp`'s `deps` parameter as small interfaces.
 
 - **Testing with fakes (dependency injection, no `vi.mock`).**
   - Tests call `createApp(testConfig, { github: { fetchFailedJobLogs: vi.fn() } })` and drive it with supertest, so no real port is opened and no env vars are touched.
   - `src/github/client.ts` takes its Octokit as an argument. Its tests pass a fake object (`paginate` and `rest.actions.*` as `vi.fn()`, cast `as unknown as Octokit`).
   - Tests never call the real GitHub.
 
-- **Middleware order in `createApp`.** The GitHub webhook router is mounted _before_ `express.json()`. It uses its own `express.raw()` because the HMAC signature must be computed over the exact raw bytes, and a body can only be read once. Any other route that needs raw bytes must also go before `express.json()`.
+- **Middleware order in `createApp`.** `app.post("/webhooks/github", express.raw(...), createGithubWebhookHandler(...))` is registered _before_ `app.use(express.json())`. The route needs its own `express.raw()` because the HMAC signature must be computed over the exact raw bytes, and a body can only be read once. Any other route that needs raw bytes must also go before `express.json()`.
 - **Webhook flow** (`src/webhooks/github.ts`):
   - Read the raw body.
   - Verify `X-Hub-Signature-256`: compare lengths, then `timingSafeEqual`. Missing or invalid signature → 401.
   - Only then `JSON.parse` (bad JSON → 400).
-  - A failed `workflow_run` (with `repository.owner.login` and `repository.name`) → reply 202 _first_, then `void processFailedWorkflowRun(github, run)`. Anything else → 204.
-  - Payloads are treated as `unknown` and narrowed by hand, because there's no validation library.
+  - Check the payload with `failedWorkflowRunSchema.safeParse` (Zod). A match means: action `completed`, conclusion `failure`, plus the run id and the repository owner and name. A match with `X-GitHub-Event: workflow_run` → reply 202 _first_, then `void processFailedWorkflowRun(github, run)`. Anything else → 204.
 - **Background work must never reject.** An unhandled rejection crashes the Node process. Fire-and-forget functions like `processFailedWorkflowRun` wrap their whole body in `try/catch` and log errors, and are called with `void` to satisfy `@typescript-eslint/no-floating-promises`. Keep both parts of this pattern for any new background work.
 - **Fetching logs** (`fetchFailedJobLogs`):
   - `octokit.paginate` lists all jobs of the run (latest attempt only) and keeps those with `conclusion === "failure"`.
-  - Each failed job's log is downloaded one at a time. Octokit follows GitHub's redirect, and the response is converted to text by `toText`.
+  - Each failed job's log is downloaded one at a time. Octokit follows GitHub's redirect. The response arrives as a string, or as an `ArrayBuffer` for a binary content type, which is then decoded to text.
   - Any API error rejects the whole call, and the caller catches it.
 - **ESM throughout** (`"type": "module"`, `module: NodeNext`). Relative imports must use the `.js` extension even from `.ts` files, e.g. `import { createApp } from "./app.js"`. `verbatimModuleSyntax` is on, so type-only imports need `import type`.
 - **Two tsconfigs.**

@@ -1,4 +1,3 @@
-// supertest sends requests straight to the app in memory, so no real port is opened.
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";

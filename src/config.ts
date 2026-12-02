@@ -1,26 +1,28 @@
-// Reads settings from environment variables in ONE place, and fails early
-// with a clear message if something required is missing.
+import { z } from "zod";
 
-export interface AppConfig {
-  port: number;
-  githubWebhookSecret: string;
-  githubToken: string;
-}
+const requiredString = z.string({ error: "is required" }).trim().min(1, "is required");
 
-// Returns the variable's value, or throws a clear error if it's missing.
-// An empty or whitespace-only value counts as missing (.env.example ships them empty).
-function requireEnv(env: NodeJS.ProcessEnv, name: string): string {
-  const value = env[name]?.trim();
-  if (!value) {
-    throw new Error(`Missing ${name}. Copy .env.example to .env and set it.`);
-  }
-  return value;
-}
+const envSchema = z
+  .object({
+    PORT: z.coerce.number().default(3000),
+    GITHUB_WEBHOOK_SECRET: requiredString,
+    GITHUB_TOKEN: requiredString,
+  })
+  .transform((env) => ({
+    port: env.PORT,
+    githubWebhookSecret: env.GITHUB_WEBHOOK_SECRET,
+    githubToken: env.GITHUB_TOKEN,
+  }));
 
+export type AppConfig = z.infer<typeof envSchema>;
+
+// Reads settings from environment variables and throws a clear error if any are missing.
 export function loadConfig(env: NodeJS.ProcessEnv): AppConfig {
-  return {
-    port: Number(env.PORT ?? 3000),
-    githubWebhookSecret: requireEnv(env, "GITHUB_WEBHOOK_SECRET"),
-    githubToken: requireEnv(env, "GITHUB_TOKEN"),
-  };
+  const result = envSchema.safeParse(env);
+  if (!result.success) {
+    throw new Error(
+      `Invalid environment variables (copy .env.example to .env and set them):\n${z.prettifyError(result.error)}`,
+    );
+  }
+  return result.data;
 }
