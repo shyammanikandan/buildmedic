@@ -98,6 +98,6 @@ describe("processFailedWorkflowRun", () => {
       processFailedWorkflowRun(failingGithub, { runId: 12345, owner: "octo", repo: "repo" }),
     ).resolves.toBeUndefined();
 
-    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining("12345"), apiError);
+    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining("12345"), apiError.message);
   });
 });

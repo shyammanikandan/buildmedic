@@ -50,7 +50,10 @@ export async function processFailedWorkflowRun(
       console.log(`Failed job "${jobName}": log is ${log.length} characters`);
     }
   } catch (error) {
-    console.error("Failed to fetch job logs : ", error instanceof Error ? error.message : error);
+    console.error(
+      `Failed to fetch job logs for run ${runId} : `,
+      error instanceof Error ? error.message : error,
+    );
   }
 }
 
