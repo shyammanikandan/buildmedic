@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-BuildMedic is a Node.js + TypeScript backend service (Express 5), built step by step. So far it has `GET /health` and `POST /webhooks/github`. The webhook route verifies GitHub signatures and accepts failed `workflow_run` events. Processing those events is a placeholder: it only logs the run id. The developer is learning, so explain each decision simply: say what you chose, why, and one alternative if necessary.
+BuildMedic is a Node.js + TypeScript backend service (Express 5), built step by step. So far it has `GET /health` and `POST /webhooks/github`. The webhook route verifies GitHub signatures and accepts failed `workflow_run` events. For each failed run it then fetches the failed jobs' logs from the GitHub API (`@octokit/rest`). So far it only logs each job's name and log length: logs are not stored, redacted or sent anywhere. The developer is learning, so explain each decision simply: say what you chose, why, and one alternative if necessary.
 
 ## Working rules
 
@@ -23,7 +23,7 @@ Requires Node >= 24.
 - `npm run dev`: run `src/server.ts` with tsx in watch mode (no build step). Port comes from `PORT`, default 3000.
 - `npm run build`: `tsc -p tsconfig.build.json`, which compiles `src/` only into `dist/`.
 - `npm start`: run the compiled `dist/server.js`.
-- `dev` and `start` load `.env` with Node's built-in `--env-file-if-exists` (no dotenv). Copy `.env.example` to `.env`. `GITHUB_WEBHOOK_SECRET` is required, and the server exits at startup without it.
+- `dev` and `start` load `.env` with Node's built-in `--env-file-if-exists` (no dotenv). Copy `.env.example` to `.env`. `GITHUB_WEBHOOK_SECRET` and `GITHUB_TOKEN` are required, and the server exits at startup if either is missing. The token is a fine-grained PAT with Actions: Read-only.
 - `npm test`: `vitest run`, which runs once and exits.
   - Single file: `npx vitest run tests/health.test.ts`
   - Single test by name: `npx vitest run -t "returns 200"`
@@ -34,20 +34,30 @@ Requires Node >= 24.
 
 ## Architecture and conventions
 
-- **App vs server split.** `src/app.ts` exports `createApp(config)` and never calls `listen()` or reads `process.env`. `src/server.ts` is the only entry point:
-  - it calls `loadConfig(process.env)` from `src/config.ts`, which throws if a required variable is missing;
-  - then `createApp(config)`;
+- **App vs server split.** `src/app.ts` exports `createApp(config, deps)`. It never calls `listen()`, reads `process.env`, or creates network clients. `src/server.ts` is the only entry point:
+  - it calls `loadConfig(process.env)` from `src/config.ts`. That function parses the env with a Zod schema (`envSchema`), which also renames the vars to camelCase, and throws on missing or blank required variables;
+  - it builds the real dependencies: `new Octokit({ auth: config.githubToken })` → `createGithubClient`. This is the only place the token is used;
+  - then `createApp(config, { github })`;
   - then `listen()`.
 
-  Tests call `createApp({ ...test values })` directly and drive the app with supertest, so no real port is opened and no env vars are touched. New env vars go through `AppConfig` and `loadConfig`.
+  New env vars are added to `envSchema`; `AppConfig` is inferred from it. New external services go into `createApp`'s `deps` parameter as small interfaces.
 
-- **Middleware order in `createApp`.** The GitHub webhook router is mounted _before_ `express.json()`. It uses its own `express.raw()` because the HMAC signature must be computed over the exact raw bytes, and a body can only be read once. Any other route that needs raw bytes must also go before `express.json()`.
+- **Testing with fakes (dependency injection, no `vi.mock`).**
+  - Tests call `createApp(testConfig, { github: { fetchFailedJobLogs: vi.fn() } })` and drive it with supertest, so no real port is opened and no env vars are touched.
+  - `src/github/client.ts` takes its Octokit as an argument. Its tests pass a fake object (`paginate` and `rest.actions.*` as `vi.fn()`, cast `as unknown as Octokit`).
+  - Tests never call the real GitHub.
+
+- **Middleware order in `createApp`.** `app.post("/webhooks/github", express.raw(...), createGithubWebhookHandler(...))` is registered _before_ `app.use(express.json())`. The route needs its own `express.raw()` because the HMAC signature must be computed over the exact raw bytes, and a body can only be read once. Any other route that needs raw bytes must also go before `express.json()`.
 - **Webhook flow** (`src/webhooks/github.ts`):
   - Read the raw body.
   - Verify `X-Hub-Signature-256`: compare lengths, then `timingSafeEqual`. Missing or invalid signature → 401.
   - Only then `JSON.parse` (bad JSON → 400).
-  - A failed `workflow_run` → reply 202 _first_, then call `handleFailedWorkflowRun`. Anything else → 204.
-  - Payloads are treated as `unknown` and narrowed by hand, because there's no validation library.
+  - Check the payload with `failedWorkflowRunSchema.safeParse` (Zod). A match means: action `completed`, conclusion `failure`, plus the run id and the repository owner and name. A match with `X-GitHub-Event: workflow_run` → reply 202 _first_, then `void processFailedWorkflowRun(github, run)`. Anything else → 204.
+- **Background work must never reject.** An unhandled rejection crashes the Node process. Fire-and-forget functions like `processFailedWorkflowRun` wrap their whole body in `try/catch` and log errors, and are called with `void` to satisfy `@typescript-eslint/no-floating-promises`. Keep both parts of this pattern for any new background work.
+- **Fetching logs** (`fetchFailedJobLogs`):
+  - `octokit.paginate` lists all jobs of the run (latest attempt only) and keeps those with `conclusion === "failure"`.
+  - Each failed job's log is downloaded one at a time. Octokit follows GitHub's redirect. The response arrives as a string, or as an `ArrayBuffer` for a binary content type, which is then decoded to text.
+  - Any API error rejects the whole call, and the caller catches it.
 - **ESM throughout** (`"type": "module"`, `module: NodeNext`). Relative imports must use the `.js` extension even from `.ts` files, e.g. `import { createApp } from "./app.js"`. `verbatimModuleSyntax` is on, so type-only imports need `import type`.
 - **Two tsconfigs.**
   - `tsconfig.json` covers `src` and `tests` with `noEmit`. The editor and ESLint use it.
@@ -55,3 +65,12 @@ Requires Node >= 24.
   - TypeScript 6 doesn't load `@types` packages automatically. `types: ["node"]` is set explicitly, so a new global type package must be added to that list.
 - **Tests** live in `tests/`, outside `src/`, so they never end up in `dist/`.
 - **ESLint** uses the flat config (`eslint.config.js`) with typescript-eslint `recommendedTypeChecked`, which needs type information. Its `projectService` resolves files through `tsconfig.json`. A new lint-able file outside `src/` and `tests/`, such as a root-level `.js` or `.ts` config, must either be added to `tsconfig.json` `include` or to `allowDefaultProject`. `eslint-config-prettier` must stay the last entry so that Prettier alone owns formatting. Don't add `eslint-plugin-prettier`.
+
+## Code style
+
+- Keep code simple: plain functions, clear names, early returns. Code should be easy to understand on first read.
+- Prefer a well-known library over hand-written code when it makes the code shorter and clearer (e.g. Zod for env variables and webhook payloads).
+- No clever TypeScript: avoid complex generics and type tricks. `as unknown as` only in tests.
+- Don't create helpers, layers, or files that are used only once.
+- Comments: one short comment above each function saying what it does. No inline comments.
+- Always try to keep the code simple
