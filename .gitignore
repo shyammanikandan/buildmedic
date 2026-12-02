@@ -10,6 +10,8 @@ coverage/
 # Secrets / local environment variables: never commit these
 .env
 .env.*
+# ...except the template, which has no real values and SHOULD be committed.
+!.env.example
 
 # Logs
 *.log

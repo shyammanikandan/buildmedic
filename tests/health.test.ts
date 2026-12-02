@@ -1,7 +1,9 @@
 // supertest sends requests straight to the app in memory, so no real port is opened.
 import request from "supertest";
 import { describe, expect, it } from "vitest";
-import { app } from "../src/app.js";
+import { createApp } from "../src/app.js";
+
+const app = createApp({ port: 0, githubWebhookSecret: "test-secret" });
 
 describe("GET /health", () => {
   it("returns 200 with { status: 'ok' }", async () => {

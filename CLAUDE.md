@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-BuildMedic is a Node.js + TypeScript backend service (Express 5), built step by step. Only the skeleton exists so far: one `GET /health` route. The developer is learning, so explain each decision simply: say what you chose, why, and one alternative if necessary.
+BuildMedic is a Node.js + TypeScript backend service (Express 5), built step by step. So far it has `GET /health` and `POST /webhooks/github`. The webhook route verifies GitHub signatures and accepts failed `workflow_run` events. Processing those events is a placeholder: it only logs the run id. The developer is learning, so explain each decision simply: say what you chose, why, and one alternative if necessary.
 
 ## Working rules
 
@@ -23,6 +23,7 @@ Requires Node >= 24.
 - `npm run dev`: run `src/server.ts` with tsx in watch mode (no build step). Port comes from `PORT`, default 3000.
 - `npm run build`: `tsc -p tsconfig.build.json`, which compiles `src/` only into `dist/`.
 - `npm start`: run the compiled `dist/server.js`.
+- `dev` and `start` load `.env` with Node's built-in `--env-file-if-exists` (no dotenv). Copy `.env.example` to `.env`. `GITHUB_WEBHOOK_SECRET` is required, and the server exits at startup without it.
 - `npm test`: `vitest run`, which runs once and exits.
   - Single file: `npx vitest run tests/health.test.ts`
   - Single test by name: `npx vitest run -t "returns 200"`
@@ -33,8 +34,21 @@ Requires Node >= 24.
 
 ## Architecture and conventions
 
-- **App vs server split.** `src/app.ts` builds and exports the Express `app` but never calls `listen()`. `src/server.ts` is the only entry point that starts a server. Tests import `app` directly and drive it with supertest, so no real port is opened. Keep `listen()` and other startup side effects out of `app.ts`.
-- **ESM throughout** (`"type": "module"`, `module: NodeNext`). Relative imports must use the `.js` extension even from `.ts` files, e.g. `import { app } from "./app.js"`. `verbatimModuleSyntax` is on, so type-only imports need `import type`.
+- **App vs server split.** `src/app.ts` exports `createApp(config)` and never calls `listen()` or reads `process.env`. `src/server.ts` is the only entry point:
+  - it calls `loadConfig(process.env)` from `src/config.ts`, which throws if a required variable is missing;
+  - then `createApp(config)`;
+  - then `listen()`.
+
+  Tests call `createApp({ ...test values })` directly and drive the app with supertest, so no real port is opened and no env vars are touched. New env vars go through `AppConfig` and `loadConfig`.
+
+- **Middleware order in `createApp`.** The GitHub webhook router is mounted _before_ `express.json()`. It uses its own `express.raw()` because the HMAC signature must be computed over the exact raw bytes, and a body can only be read once. Any other route that needs raw bytes must also go before `express.json()`.
+- **Webhook flow** (`src/webhooks/github.ts`):
+  - Read the raw body.
+  - Verify `X-Hub-Signature-256`: compare lengths, then `timingSafeEqual`. Missing or invalid signature → 401.
+  - Only then `JSON.parse` (bad JSON → 400).
+  - A failed `workflow_run` → reply 202 _first_, then call `handleFailedWorkflowRun`. Anything else → 204.
+  - Payloads are treated as `unknown` and narrowed by hand, because there's no validation library.
+- **ESM throughout** (`"type": "module"`, `module: NodeNext`). Relative imports must use the `.js` extension even from `.ts` files, e.g. `import { createApp } from "./app.js"`. `verbatimModuleSyntax` is on, so type-only imports need `import type`.
 - **Two tsconfigs.**
   - `tsconfig.json` covers `src` and `tests` with `noEmit`. The editor and ESLint use it.
   - `tsconfig.build.json` extends it and emits only `src` into `dist/`.
