@@ -2,6 +2,7 @@
 //   1. read the RAW bytes  →  2. verify the signature  →  3. parse JSON  →  4. look at fields
 import { createHmac, timingSafeEqual } from "node:crypto";
 import express, { Router } from "express";
+import type { GithubClient } from "../github/client.js";
 
 /**
  * Checks GitHub's X-Hub-Signature-256 header ("sha256=<hex>") against an
@@ -31,25 +32,54 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+export interface FailedWorkflowRun {
+  runId: number;
+  owner: string;
+  repo: string;
+}
+
 /**
- * Returns the workflow run id if this payload is a completed, failed workflow run.
+ * If this payload is a completed, failed workflow run, returns its id and repo.
  * Otherwise returns null. We check the shape ourselves instead of trusting it.
  */
-export function getFailedWorkflowRunId(payload: unknown): number | null {
+export function getFailedWorkflowRun(payload: unknown): FailedWorkflowRun | null {
   if (!isObject(payload) || payload.action !== "completed") return null;
 
   const run = payload.workflow_run;
-  if (!isObject(run) || run.conclusion !== "failure") return null;
+  if (!isObject(run) || run.conclusion !== "failure" || typeof run.id !== "number") return null;
 
-  return typeof run.id === "number" ? run.id : null;
+  const repository = payload.repository;
+  if (!isObject(repository) || typeof repository.name !== "string") return null;
+
+  const owner = repository.owner;
+  if (!isObject(owner) || typeof owner.login !== "string") return null;
+
+  return { runId: run.id, owner: owner.login, repo: repository.name };
 }
 
-/** Placeholder for real processing (fetching logs etc.) in a later step. */
-export function handleFailedWorkflowRun(runId: number): void {
-  console.log(`Received failed workflow run: ${runId}`);
+/**
+ * Background work for a failed run. Runs AFTER the 202 reply.
+ * It catches every error itself, so it can never reject. An unhandled
+ * rejection would crash the whole server.
+ */
+export async function processFailedWorkflowRun(
+  github: GithubClient,
+  { runId, owner, repo }: FailedWorkflowRun,
+): Promise<void> {
+  try {
+    console.log(`Received failed workflow run: ${runId} (${owner}/${repo})`);
+
+    const jobLogs = await github.fetchFailedJobLogs(owner, repo, runId);
+    for (const { jobName, log } of jobLogs) {
+      // Only the length for now, not the log itself.
+      console.log(`Failed job "${jobName}": log is ${log.length} characters`);
+    }
+  } catch (error) {
+    console.error(`Could not fetch logs for workflow run ${runId}:`, error);
+  }
 }
 
-export function createGithubWebhookRouter(secret: string): Router {
+export function createGithubWebhookRouter(secret: string, github: GithubClient): Router {
   const router = Router();
 
   router.post(
@@ -78,17 +108,18 @@ export function createGithubWebhookRouter(secret: string): Router {
       }
 
       // 3. Only care about failed, completed workflow runs.
-      const runId =
-        req.get("X-GitHub-Event") === "workflow_run" ? getFailedWorkflowRunId(payload) : null;
+      const failedRun =
+        req.get("X-GitHub-Event") === "workflow_run" ? getFailedWorkflowRun(payload) : null;
 
-      if (runId === null) {
+      if (failedRun === null) {
         res.sendStatus(204); // Valid, but not something we act on.
         return;
       }
 
       // 4. Reply first (GitHub wants a fast answer), then do the work.
       res.sendStatus(202);
-      handleFailedWorkflowRun(runId);
+      // `void` = "deliberately not awaited". Safe because processFailedWorkflowRun never rejects.
+      void processFailedWorkflowRun(github, failedRun);
     },
   );
 
