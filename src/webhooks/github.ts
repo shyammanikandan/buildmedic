@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import type { RequestHandler } from "express";
 import { z } from "zod";
 import type { GithubClient } from "../github/client.js";
+import { redactSecrets } from "../redact.js";
 
 const failedWorkflowRunSchema = z
   .object({
@@ -37,7 +38,7 @@ export function verifyGithubSignature(
   return timingSafeEqual(expectedBuf, receivedBuf);
 }
 
-// Fetches and logs a failed run's job logs; catches every error so it can never reject.
+// Fetches a failed run's job logs, redacts secrets, and logs them; catches every error so it can never reject.
 export async function processFailedWorkflowRun(
   github: GithubClient,
   { runId, owner, repo }: FailedWorkflowRun,
@@ -45,7 +46,10 @@ export async function processFailedWorkflowRun(
   try {
     console.log(`Received failed workflow run: ${runId} (${owner}/${repo})`);
 
-    const jobLogs = await github.fetchFailedJobLogs(owner, repo, runId);
+    const jobLogs = (await github.fetchFailedJobLogs(owner, repo, runId)).map((job) => ({
+      ...job,
+      log: redactSecrets(job.log),
+    }));
     for (const { jobName, log } of jobLogs) {
       console.log(`Failed job "${jobName}": log is ${log.length} characters`);
     }
