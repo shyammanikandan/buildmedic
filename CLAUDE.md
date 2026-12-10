@@ -55,7 +55,7 @@ Requires Node >= 24.
   - Verify `X-Hub-Signature-256`: compare lengths, then `timingSafeEqual`. Missing or invalid signature → 401.
   - Only then `JSON.parse` (bad JSON → 400).
   - Check the payload with `failedWorkflowRunSchema.safeParse` (Zod). A match means: action `completed`, conclusion `failure`, plus the run id and the repository owner and name. A match with `X-GitHub-Event: workflow_run` → reply 202 _first_, then `void processFailedWorkflowRun(deps, run)`. Anything else → 204.
-  - `processFailedWorkflowRun`: fetch failed job logs → `redactSecrets` → for each job, one at a time, `await explain(log)` → `logger.info({ runId, jobName, explanation })`. Any error (GitHub or OpenAI) is caught and logged with `logger.error({ runId, error: message })`; the remaining jobs of that run are skipped.
+  - `processFailedWorkflowRun`: fetch failed job logs → `redactSecrets` → for each job, one at a time, `await explain(log)` → `logger.info({ runId, jobName, explanation })`, where `explanation` is the `{ cause, fix, confidence }` object. Any error (GitHub or OpenAI) is caught and logged with `logger.error({ runId, error: message })`; the remaining jobs of that run are skipped.
 - **Secret redaction** (`src/redact.ts`):
   - `processFailedWorkflowRun` runs `redactSecrets` on every job log immediately after `fetchFailedJobLogs`, so no other code ever sees an unredacted log. Keep it that way for any new use of logs.
   - Rules are `{ name, pattern }` pairs applied in order, and each match becomes `[REDACTED:<name>]`. Rules that keep a label or prefix use a regex lookbehind `(?<=…)`, so every rule uses the same `replace` call.
@@ -65,9 +65,9 @@ Requires Node >= 24.
   - Tests build fake secrets in code (e.g. `"ghp_" + "a".repeat(36)`), so secret scanners don't flag the repo.
 - **LLM explanation** (`src/openai/explain.ts`):
   - The client is built with `maxRetries: 2` and `timeout: 30_000`.
-  - `explainFailure(openai, model, log)` sends a fixed system prompt plus the last 200 lines of the log (`getLogTail`) to `chat.completions.create`, and returns the reply text (`""` if null).
-  - It doesn't catch errors, so its caller must (today: `processFailedWorkflowRun`'s `try/catch`, via the injected `explain`). Only pass it logs that went through `redactSecrets`.
-  - Tests fake `chat.completions.create` with `vi.fn()` (cast `as unknown as OpenAI`).
+  - `explainFailure(openai, model, log)` sends a fixed system prompt plus the last 200 lines of the log (`getLogTail`) to `chat.completions.parse` with `response_format: zodResponseFormat(explanationSchema, "explanation")` (structured outputs, `openai/helpers/zod`). It returns the parsed `Explanation` object: `{ cause, fix, confidence: "low" | "medium" | "high" }`.
+  - It throws if the model refuses (`message.refusal`) or `message.parsed` is missing. It doesn't catch any errors, so its caller must (today: `processFailedWorkflowRun`'s `try/catch`, via the injected `explain`). Only pass it logs that went through `redactSecrets`.
+  - Tests fake `chat.completions.parse` with `vi.fn()` resolving `{ choices: [{ message: { parsed, refusal } }] }` (cast `as unknown as OpenAI`).
 - **Background work must never reject.** An unhandled rejection crashes the Node process. Fire-and-forget functions like `processFailedWorkflowRun` wrap their whole body in `try/catch` and log errors, and are called with `void` to satisfy `@typescript-eslint/no-floating-promises`. Keep both parts of this pattern for any new background work.
 - **Fetching logs** (`fetchFailedJobLogs`):
   - `octokit.paginate` lists all jobs of the run (latest attempt only) and keeps those with `conclusion === "failure"`.
