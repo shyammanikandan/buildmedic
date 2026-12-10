@@ -1,4 +1,5 @@
 import { createHmac } from "node:crypto";
+import type OpenAI from "openai";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
@@ -7,8 +8,14 @@ import { processFailedWorkflowRun } from "../src/webhooks/github.js";
 const TEST_SECRET = "test-secret";
 const github = { fetchFailedJobLogs: vi.fn().mockResolvedValue([]) };
 const app = createApp(
-  { port: 0, githubWebhookSecret: TEST_SECRET, githubToken: "test-token" },
-  { github },
+  {
+    port: 0,
+    githubWebhookSecret: TEST_SECRET,
+    githubToken: "test-token",
+    openaiApiKey: "test-key",
+    openaiModel: "test-model",
+  },
+  { github, openai: {} as unknown as OpenAI },
 );
 
 // Signs a body the same way GitHub does: "sha256=" + HMAC-SHA256 hex of the raw bytes.

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-BuildMedic is a Node.js + TypeScript backend service (Express 5), built step by step. So far it has `GET /health` and `POST /webhooks/github`. The webhook route verifies GitHub signatures and accepts failed `workflow_run` events. For each failed run it then fetches the failed jobs' logs from the GitHub API (`@octokit/rest`). Secrets are redacted from each log right after fetching. So far it only logs each job's name and log length: logs are not stored or sent anywhere. The developer is learning, so explain each decision simply: say what you chose, why, and one alternative if necessary.
+BuildMedic is a Node.js + TypeScript backend service (Express 5), built step by step. So far it has `GET /health` and `POST /webhooks/github`. The webhook route verifies GitHub signatures and accepts failed `workflow_run` events. For each failed run it then fetches the failed jobs' logs from the GitHub API (`@octokit/rest`). Secrets are redacted from each log right after fetching. So far it only logs each job's name and log length: logs are not stored or sent anywhere. An OpenAI client (`openai` SDK) is created and injected into the app but not used yet. The developer is learning, so explain each decision simply: say what you chose, why, and one alternative if necessary.
 
 ## Working rules
 
@@ -23,7 +23,7 @@ Requires Node >= 24.
 - `npm run dev`: run `src/server.ts` with tsx in watch mode (no build step). Port comes from `PORT`, default 3000.
 - `npm run build`: `tsc -p tsconfig.build.json`, which compiles `src/` only into `dist/`.
 - `npm start`: run the compiled `dist/server.js`.
-- `dev` and `start` load `.env` with Node's built-in `--env-file-if-exists` (no dotenv). Copy `.env.example` to `.env`. `GITHUB_WEBHOOK_SECRET` and `GITHUB_TOKEN` are required, and the server exits at startup if either is missing. The token is a fine-grained PAT with Actions: Read-only.
+- `dev` and `start` load `.env` with Node's built-in `--env-file-if-exists` (no dotenv). Copy `.env.example` to `.env`. `GITHUB_WEBHOOK_SECRET`, `GITHUB_TOKEN` and `OPENAI_API_KEY` are required, and the server exits at startup if any is missing. `OPENAI_MODEL` defaults to `gpt-4o-mini` (set but blank is an error). The token is a fine-grained PAT with Actions: Read-only.
 - `npm test`: `vitest run`, which runs once and exits.
   - Single file: `npx vitest run tests/health.test.ts`
   - Single test by name: `npx vitest run -t "returns 200"`
@@ -37,15 +37,16 @@ Requires Node >= 24.
 - **App vs server split.** `src/app.ts` exports `createApp(config, deps)`. It never calls `listen()`, reads `process.env`, or creates network clients. `src/server.ts` is the only entry point:
   - it calls `loadConfig(process.env)` from `src/config.ts`. That function parses the env with a Zod schema (`envSchema`), which also renames the vars to camelCase, and throws on missing or blank required variables;
   - it builds the real dependencies: `new Octokit({ auth: config.githubToken })` → `createGithubClient`. This is the only place the token is used;
-  - then `createApp(config, { github })`;
+  - it builds `createOpenaiClient(config)` from `src/openai/client.ts`, the only place the OpenAI key is used. It returns the SDK's `OpenAI` object for now; once the app calls a real method, wrap it in a small interface like `GithubClient`. The model name stays in config (`config.openaiModel`) and is passed per request;
+  - then `createApp(config, { github, openai })`;
   - then `listen()`.
 
   New env vars are added to `envSchema`; `AppConfig` is inferred from it. New external services go into `createApp`'s `deps` parameter as small interfaces.
 
 - **Testing with fakes (dependency injection, no `vi.mock`).**
-  - Tests call `createApp(testConfig, { github: { fetchFailedJobLogs: vi.fn() } })` and drive it with supertest, so no real port is opened and no env vars are touched.
+  - Tests call `createApp(testConfig, { github: { fetchFailedJobLogs: vi.fn() }, openai: {} as unknown as OpenAI })` and drive it with supertest, so no real port is opened and no env vars are touched. Tests and CI never need a real API key.
   - `src/github/client.ts` takes its Octokit as an argument. Its tests pass a fake object (`paginate` and `rest.actions.*` as `vi.fn()`, cast `as unknown as Octokit`).
-  - Tests never call the real GitHub.
+  - Tests never call the real GitHub or OpenAI.
 
 - **Middleware order in `createApp`.** `app.post("/webhooks/github", express.raw(...), createGithubWebhookHandler(...))` is registered _before_ `app.use(express.json())`. The route needs its own `express.raw()` because the HMAC signature must be computed over the exact raw bytes, and a body can only be read once. Any other route that needs raw bytes must also go before `express.json()`.
 - **Webhook flow** (`src/webhooks/github.ts`):
