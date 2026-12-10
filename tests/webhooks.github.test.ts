@@ -1,12 +1,16 @@
 import { createHmac } from "node:crypto";
-import type OpenAI from "openai";
+import type { Logger } from "pino";
 import request from "supertest";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
 import { processFailedWorkflowRun } from "../src/webhooks/github.js";
 
 const TEST_SECRET = "test-secret";
+const failedRun = { runId: 12345, owner: "octo", repo: "repo" };
 const github = { fetchFailedJobLogs: vi.fn().mockResolvedValue([]) };
+const explain = vi.fn().mockResolvedValue("explained");
+const logger = { info: vi.fn(), error: vi.fn() };
+const deps = { github, explain, logger: logger as unknown as Logger };
 const app = createApp(
   {
     port: 0,
@@ -15,7 +19,7 @@ const app = createApp(
     openaiApiKey: "test-key",
     openaiModel: "test-model",
   },
-  { github, openai: {} as unknown as OpenAI },
+  deps,
 );
 
 // Signs a body the same way GitHub does: "sha256=" + HMAC-SHA256 hex of the raw bytes.
@@ -42,20 +46,21 @@ function postWebhook(body: string, signature?: string, event = "workflow_run") {
   return req.send(body);
 }
 
-describe("POST /webhooks/github", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-    github.fetchFailedJobLogs.mockClear();
-  });
+afterEach(() => {
+  vi.clearAllMocks();
+});
 
+describe("POST /webhooks/github", () => {
   it("returns 202, logs the run id and fetches logs for a failed workflow_run with a valid signature", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const body = workflowRunBody("failure");
 
     const response = await postWebhook(body, sign(body, TEST_SECRET));
 
     expect(response.status).toBe(202);
-    expect(log).toHaveBeenCalledWith(expect.stringContaining("12345"));
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 12345 }),
+      "Received failed workflow run",
+    );
     expect(github.fetchFailedJobLogs).toHaveBeenCalledWith("octo", "repo", 12345);
   });
 
@@ -91,20 +96,57 @@ describe("POST /webhooks/github", () => {
 });
 
 describe("processFailedWorkflowRun", () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
+  it("sends the redacted log, not the raw log, to explain", async () => {
+    const token = "ghp_" + "a".repeat(36);
+    github.fetchFailedJobLogs.mockResolvedValueOnce([
+      { jobId: 1, jobName: "test", log: `Error: bad token ${token}` },
+    ]);
+
+    await processFailedWorkflowRun(deps, failedRun);
+
+    expect(explain).toHaveBeenCalledWith("Error: bad token [REDACTED:github_token]");
+    expect(explain).not.toHaveBeenCalledWith(expect.stringContaining(token));
   });
 
-  it("handles a GitHub API error without throwing", async () => {
-    vi.spyOn(console, "log").mockImplementation(() => {});
-    const errorLog = vi.spyOn(console, "error").mockImplementation(() => {});
-    const apiError = new Error("GitHub is down");
-    const failingGithub = { fetchFailedJobLogs: vi.fn().mockRejectedValue(apiError) };
+  it("logs the explanation for each failed job", async () => {
+    github.fetchFailedJobLogs.mockResolvedValueOnce([
+      { jobId: 1, jobName: "test", log: "npm ERR! missing script" },
+    ]);
+    explain.mockResolvedValueOnce("Missing dependency X. Run npm install.");
 
-    await expect(
-      processFailedWorkflowRun(failingGithub, { runId: 12345, owner: "octo", repo: "repo" }),
-    ).resolves.toBeUndefined();
+    await processFailedWorkflowRun(deps, failedRun);
 
-    expect(errorLog).toHaveBeenCalledWith(expect.stringContaining("12345"), apiError.message);
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.objectContaining({
+        jobName: "test",
+        explanation: "Missing dependency X. Run npm install.",
+      }),
+      "Explained failed job",
+    );
+  });
+
+  it("logs the error without throwing when explain throws", async () => {
+    github.fetchFailedJobLogs.mockResolvedValueOnce([
+      { jobId: 1, jobName: "test", log: "some log" },
+    ]);
+    explain.mockRejectedValueOnce(new Error("OpenAI is down"));
+
+    await expect(processFailedWorkflowRun(deps, failedRun)).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 12345, error: "OpenAI is down" }),
+      "Failed to process workflow run",
+    );
+  });
+
+  it("logs the error without throwing when the GitHub API throws", async () => {
+    github.fetchFailedJobLogs.mockRejectedValueOnce(new Error("GitHub is down"));
+
+    await expect(processFailedWorkflowRun(deps, failedRun)).resolves.toBeUndefined();
+
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({ runId: 12345, error: "GitHub is down" }),
+      "Failed to process workflow run",
+    );
   });
 });

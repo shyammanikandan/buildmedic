@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-BuildMedic is a Node.js + TypeScript backend service (Express 5), built step by step. So far it has `GET /health` and `POST /webhooks/github`. The webhook route verifies GitHub signatures and accepts failed `workflow_run` events. For each failed run it then fetches the failed jobs' logs from the GitHub API (`@octokit/rest`). Secrets are redacted from each log right after fetching. So far it only logs each job's name and log length: logs are not stored or sent anywhere. An OpenAI client (`openai` SDK) is created and injected into the app. `explainFailure` (an LLM explanation of a failed log) exists but isn't connected to the webhook yet. The developer is learning, so explain each decision simply: say what you chose, why, and one alternative if necessary.
+BuildMedic is a Node.js + TypeScript backend service (Express 5), built step by step. So far it has `GET /health` and `POST /webhooks/github`. The webhook route verifies GitHub signatures and accepts failed `workflow_run` events. For each failed run it then fetches the failed jobs' logs from the GitHub API (`@octokit/rest`). Secrets are redacted from each log right after fetching. Each redacted log is then sent to OpenAI (`openai` SDK) for a short explanation of the failure, which is logged with pino (JSON logs). Logs and explanations are not stored anywhere. The developer is learning, so explain each decision simply: say what you chose, why, and one alternative if necessary.
 
 ## Working rules
 
@@ -37,14 +37,15 @@ Requires Node >= 24.
 - **App vs server split.** `src/app.ts` exports `createApp(config, deps)`. It never calls `listen()`, reads `process.env`, or creates network clients. `src/server.ts` is the only entry point:
   - it calls `loadConfig(process.env)` from `src/config.ts`. That function parses the env with a Zod schema (`envSchema`), which also renames the vars to camelCase, and throws on missing or blank required variables;
   - it builds the real dependencies: `new Octokit({ auth: config.githubToken })` → `createGithubClient`. This is the only place the token is used;
-  - it builds `createOpenaiClient(config)` from `src/openai/client.ts`, the only place the OpenAI key is used. It returns the SDK's `OpenAI` object for now; once the app calls a real method, wrap it in a small interface like `GithubClient`. The model name stays in config (`config.openaiModel`) and is passed per request;
-  - then `createApp(config, { github, openai })`;
+  - it creates the `pino()` logger first, so even config errors are logged through it;
+  - it builds `createOpenaiClient(config)` from `src/openai/client.ts`, the only place the OpenAI key is used, and wraps it once as `explain = (log) => explainFailure(openai, config.openaiModel, log)`. The app never sees the OpenAI SDK, only this function;
+  - then `createApp(config, { github, explain, logger })`. These deps are the `WebhookDeps` interface in `src/webhooks/github.ts`, passed down unchanged to the handler and `processFailedWorkflowRun`;
   - then `listen()`.
 
   New env vars are added to `envSchema`; `AppConfig` is inferred from it. New external services go into `createApp`'s `deps` parameter as small interfaces.
 
 - **Testing with fakes (dependency injection, no `vi.mock`).**
-  - Tests call `createApp(testConfig, { github: { fetchFailedJobLogs: vi.fn() }, openai: {} as unknown as OpenAI })` and drive it with supertest, so no real port is opened and no env vars are touched. Tests and CI never need a real API key.
+  - Tests call `createApp(testConfig, { github: { fetchFailedJobLogs: vi.fn() }, explain: vi.fn(), logger })`, where `logger` is `{ info: vi.fn(), error: vi.fn() }` cast `as unknown as Logger`. They drive it with supertest, so no real port is opened and no env vars are touched. Tests and CI never need a real API key.
   - `src/github/client.ts` takes its Octokit as an argument. Its tests pass a fake object (`paginate` and `rest.actions.*` as `vi.fn()`, cast `as unknown as Octokit`).
   - Tests never call the real GitHub or OpenAI.
 
@@ -53,7 +54,8 @@ Requires Node >= 24.
   - Read the raw body.
   - Verify `X-Hub-Signature-256`: compare lengths, then `timingSafeEqual`. Missing or invalid signature → 401.
   - Only then `JSON.parse` (bad JSON → 400).
-  - Check the payload with `failedWorkflowRunSchema.safeParse` (Zod). A match means: action `completed`, conclusion `failure`, plus the run id and the repository owner and name. A match with `X-GitHub-Event: workflow_run` → reply 202 _first_, then `void processFailedWorkflowRun(github, run)`. Anything else → 204.
+  - Check the payload with `failedWorkflowRunSchema.safeParse` (Zod). A match means: action `completed`, conclusion `failure`, plus the run id and the repository owner and name. A match with `X-GitHub-Event: workflow_run` → reply 202 _first_, then `void processFailedWorkflowRun(deps, run)`. Anything else → 204.
+  - `processFailedWorkflowRun`: fetch failed job logs → `redactSecrets` → for each job, one at a time, `await explain(log)` → `logger.info({ runId, jobName, explanation })`. Any error (GitHub or OpenAI) is caught and logged with `logger.error({ runId, error: message })`; the remaining jobs of that run are skipped.
 - **Secret redaction** (`src/redact.ts`):
   - `processFailedWorkflowRun` runs `redactSecrets` on every job log immediately after `fetchFailedJobLogs`, so no other code ever sees an unredacted log. Keep it that way for any new use of logs.
   - Rules are `{ name, pattern }` pairs applied in order, and each match becomes `[REDACTED:<name>]`. Rules that keep a label or prefix use a regex lookbehind `(?<=…)`, so every rule uses the same `replace` call.
@@ -64,7 +66,7 @@ Requires Node >= 24.
 - **LLM explanation** (`src/openai/explain.ts`):
   - The client is built with `maxRetries: 2` and `timeout: 30_000`.
   - `explainFailure(openai, model, log)` sends a fixed system prompt plus the last 200 lines of the log (`getLogTail`) to `chat.completions.create`, and returns the reply text (`""` if null).
-  - It doesn't catch errors, so its caller must. Only pass it logs that went through `redactSecrets`.
+  - It doesn't catch errors, so its caller must (today: `processFailedWorkflowRun`'s `try/catch`, via the injected `explain`). Only pass it logs that went through `redactSecrets`.
   - Tests fake `chat.completions.create` with `vi.fn()` (cast `as unknown as OpenAI`).
 - **Background work must never reject.** An unhandled rejection crashes the Node process. Fire-and-forget functions like `processFailedWorkflowRun` wrap their whole body in `try/catch` and log errors, and are called with `void` to satisfy `@typescript-eslint/no-floating-promises`. Keep both parts of this pattern for any new background work.
 - **Fetching logs** (`fetchFailedJobLogs`):

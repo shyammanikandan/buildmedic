@@ -1,4 +1,4 @@
-import type OpenAI from "openai";
+import type { Logger } from "pino";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
 import { createApp } from "../src/app.js";
@@ -11,7 +11,11 @@ const app = createApp(
     openaiApiKey: "test-key",
     openaiModel: "test-model",
   },
-  { github: { fetchFailedJobLogs: vi.fn() }, openai: {} as unknown as OpenAI },
+  {
+    github: { fetchFailedJobLogs: vi.fn() },
+    explain: vi.fn(),
+    logger: { info: vi.fn(), error: vi.fn() } as unknown as Logger,
+  },
 );
 
 describe("GET /health", () => {
