@@ -3,11 +3,12 @@ import type { RequestHandler } from "express";
 import type { Logger } from "pino";
 import { z } from "zod";
 import type { GithubClient } from "../github/client.js";
+import type { Explanation } from "../openai/explain.js";
 import { redactSecrets } from "../redact.js";
 
 export interface WebhookDeps {
   github: GithubClient;
-  explain: (log: string) => Promise<string>;
+  explain: (log: string) => Promise<Explanation>;
   logger: Logger;
 }
 

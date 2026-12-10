@@ -8,7 +8,7 @@ import { processFailedWorkflowRun } from "../src/webhooks/github.js";
 const TEST_SECRET = "test-secret";
 const failedRun = { runId: 12345, owner: "octo", repo: "repo" };
 const github = { fetchFailedJobLogs: vi.fn().mockResolvedValue([]) };
-const explain = vi.fn().mockResolvedValue("explained");
+const explain = vi.fn().mockResolvedValue({ cause: "c", fix: "f", confidence: "low" });
 const logger = { info: vi.fn(), error: vi.fn() };
 const deps = { github, explain, logger: logger as unknown as Logger };
 const app = createApp(
@@ -112,15 +112,17 @@ describe("processFailedWorkflowRun", () => {
     github.fetchFailedJobLogs.mockResolvedValueOnce([
       { jobId: 1, jobName: "test", log: "npm ERR! missing script" },
     ]);
-    explain.mockResolvedValueOnce("Missing dependency X. Run npm install.");
+    const explanation = {
+      cause: "Missing dependency X.",
+      fix: "Run npm install.",
+      confidence: "high",
+    };
+    explain.mockResolvedValueOnce(explanation);
 
     await processFailedWorkflowRun(deps, failedRun);
 
     expect(logger.info).toHaveBeenCalledWith(
-      expect.objectContaining({
-        jobName: "test",
-        explanation: "Missing dependency X. Run npm install.",
-      }),
+      expect.objectContaining({ jobName: "test", explanation }),
       "Explained failed job",
     );
   });
