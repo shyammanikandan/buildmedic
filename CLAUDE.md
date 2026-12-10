@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-BuildMedic is a Node.js + TypeScript backend service (Express 5), built step by step. So far it has `GET /health` and `POST /webhooks/github`. The webhook route verifies GitHub signatures and accepts failed `workflow_run` events. For each failed run it then fetches the failed jobs' logs from the GitHub API (`@octokit/rest`). Secrets are redacted from each log right after fetching. So far it only logs each job's name and log length: logs are not stored or sent anywhere. An OpenAI client (`openai` SDK) is created and injected into the app but not used yet. The developer is learning, so explain each decision simply: say what you chose, why, and one alternative if necessary.
+BuildMedic is a Node.js + TypeScript backend service (Express 5), built step by step. So far it has `GET /health` and `POST /webhooks/github`. The webhook route verifies GitHub signatures and accepts failed `workflow_run` events. For each failed run it then fetches the failed jobs' logs from the GitHub API (`@octokit/rest`). Secrets are redacted from each log right after fetching. So far it only logs each job's name and log length: logs are not stored or sent anywhere. An OpenAI client (`openai` SDK) is created and injected into the app. `explainFailure` (an LLM explanation of a failed log) exists but isn't connected to the webhook yet. The developer is learning, so explain each decision simply: say what you chose, why, and one alternative if necessary.
 
 ## Working rules
 
@@ -61,6 +61,11 @@ Requires Node >= 24.
     - `private_key` (multi-line) runs first;
     - `secret_value` (the password/secret/token/api_key labels) runs before the shape rules, so it never re-redacts an existing `[REDACTED:…]` marker.
   - Tests build fake secrets in code (e.g. `"ghp_" + "a".repeat(36)`), so secret scanners don't flag the repo.
+- **LLM explanation** (`src/openai/explain.ts`):
+  - The client is built with `maxRetries: 2` and `timeout: 30_000`.
+  - `explainFailure(openai, model, log)` sends a fixed system prompt plus the last 200 lines of the log (`getLogTail`) to `chat.completions.create`, and returns the reply text (`""` if null).
+  - It doesn't catch errors, so its caller must. Only pass it logs that went through `redactSecrets`.
+  - Tests fake `chat.completions.create` with `vi.fn()` (cast `as unknown as OpenAI`).
 - **Background work must never reject.** An unhandled rejection crashes the Node process. Fire-and-forget functions like `processFailedWorkflowRun` wrap their whole body in `try/catch` and log errors, and are called with `void` to satisfy `@typescript-eslint/no-floating-promises`. Keep both parts of this pattern for any new background work.
 - **Fetching logs** (`fetchFailedJobLogs`):
   - `octokit.paginate` lists all jobs of the run (latest attempt only) and keeps those with `conclusion === "failure"`.
