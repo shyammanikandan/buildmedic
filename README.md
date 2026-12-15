@@ -4,4 +4,22 @@ BuildMedic explains failed CI builds. When a GitHub Actions job fails, it fetche
 
 **Status:** early development
 
+## Run locally
+
+Requires Node.js 22 or newer.
+
+```sh
+npm install
+npm run dev     # http://localhost:3000
+npm test
+```
+
+With Docker:
+
+```sh
+docker build -t buildmedic:dev .
+docker run --rm -p 3000:3000 buildmedic:dev
+curl http://localhost:3000/health
+```
+
 Design decisions are recorded in [docs/decisions/](docs/decisions/).
