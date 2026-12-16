@@ -11,7 +11,7 @@
       "Condition": {
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:shyammanikandan/buildmedic:ref:refs/heads/main"
+          "token.actions.githubusercontent.com:sub": "repo:shyammanikandan@86528512/buildmedic@1498143661:ref:refs/heads/main"
         }
       }
     }
