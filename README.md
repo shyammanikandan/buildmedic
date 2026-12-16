@@ -22,4 +22,4 @@ docker run --rm -p 3000:3000 buildmedic:dev
 curl http://localhost:3000/health
 ```
 
-Design decisions are recorded in [docs/decisions/](docs/decisions/).
+Design decisions are recorded in [docs/decisions/](docs/decisions/). AWS setup (ECR, GitHub OIDC role) is documented in [infra/aws/README.md](infra/aws/README.md).
