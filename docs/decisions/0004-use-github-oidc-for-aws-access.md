@@ -34,3 +34,10 @@ The resources were created by hand in the AWS console. They are documented in [i
 - **If the repository is renamed or transferred, or the default branch is renamed, the trust policy must be updated**, or workflows will stop being able to assume the role. Using GitHub deployment environments later would also change the token's subject format and need a trust-policy update.
 - Every pushed image needs a new, unique tag (for example the commit SHA). Re-pushing an existing tag fails.
 - The setup was done by hand and isn't managed as code yet. `infra/aws/README.md` is the source of truth for recreating it.
+
+## Update (2026-12-16): ID-based subject claim
+
+The first run of the check workflow failed with *Not authorized to perform sts:AssumeRoleWithWebIdentity*. CloudTrail showed that GitHub sends this repository's subject with numeric IDs: `repo:shyammanikandan@86528512/buildmedic@1498143661:ref:refs/heads/main`. The trust policy now matches that exact value. It's still a single `StringEquals` with no wildcards, and it replaces the name-only subject shown in the Decision above.
+
+- **This is stronger than matching names alone.** The owner and repo IDs never change and are never reused. If this repository were renamed, deleted, or someone else registered a repository under the same name, the new repository would have different IDs and could not assume the role. This addresses the rename risk noted in the security review.
+- The names are still part of the subject, so renaming this repository or account still requires updating the trust policy (as noted in Consequences). How to find the exact subject is described in [infra/aws/README.md](../../infra/aws/README.md#the-subject-claim-who-the-role-trusts).
