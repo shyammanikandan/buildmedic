@@ -21,6 +21,7 @@ function neutraliseLogTags(log: string): string {
   return log.replaceAll("</log>", "<\\/log>");
 }
 
+/** Trims the log to the token budget, wraps it in <log> tags and asks the LLM to explain the failure. */
 export async function explainLog(client: LLMClient, log: string): Promise<Explanation> {
   const fittedLog = neutraliseLogTags(fitLogToBudget(log, LOG_TOKEN_BUDGET));
 

@@ -1,10 +1,6 @@
 /** Rough average for English text and logs; good enough for budgeting, not billing. */
 export const CHARS_PER_TOKEN = 4;
 
-export function estimateTokens(text: string): number {
-  return Math.ceil(text.length / CHARS_PER_TOKEN);
-}
-
 /**
  * Makes a log fit a token budget. CI failures are almost always at the end of the
  * log, so when trimming we keep the END and mark how much was cut from the start.

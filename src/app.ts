@@ -15,7 +15,10 @@ const jsonErrorHandler: ErrorRequestHandler = (error, _req, res, next) => {
     next(error);
     return;
   }
-  const type = typeof error === "object" && error !== null && "type" in error ? error.type : undefined;
+  let type: unknown;
+  if (typeof error === "object" && error !== null && "type" in error) {
+    type = error.type;
+  }
   if (type === "entity.too.large") {
     res.status(413).json({ error: "Payload too large" });
     return;
@@ -28,6 +31,10 @@ const jsonErrorHandler: ErrorRequestHandler = (error, _req, res, next) => {
   res.status(500).json({ error: "Internal server error" });
 };
 
+/**
+ * Builds the Express app with GET /health and POST /explain. On /explain the API key is checked
+ * before the body is parsed, so unauthenticated callers can't make us parse large bodies.
+ */
 export function createApp({ llmClient, apiKey }: AppDependencies): Express {
   const app = express();
 
@@ -35,7 +42,6 @@ export function createApp({ llmClient, apiKey }: AppDependencies): Express {
     res.status(200).json({ status: "ok", uptime: process.uptime() });
   });
 
-  // Auth runs before body parsing, so unauthenticated callers can't make us parse large bodies.
   app.use(
     "/explain",
     requireApiKey(apiKey),

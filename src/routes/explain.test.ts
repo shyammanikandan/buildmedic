@@ -92,7 +92,7 @@ describe("POST /explain", () => {
 
   it("returns 502 with a generic message when the LLM call fails, without leaking details", async () => {
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    const failing = new FakeLLMClient(undefined, new Error(`upstream exploded: sk-secret ${LOG}`));
+    const failing = new FakeLLMClient(new Error(`upstream exploded: sk-secret ${LOG}`));
     const { app } = setup(failing);
 
     const res = await request(app).post("/explain").set("x-api-key", API_KEY).send({ log: LOG });
