@@ -1,10 +1,24 @@
 import { createApp } from "./app.js";
+import { loadServerConfig, type ServerConfig } from "./config/server-config.js";
+import { createOpenAIClientFromConfig } from "./llm/openai-client.js";
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
 const port = Number(process.env.PORT) || 3000;
 
-const server = createApp().listen(port, (error) => {
+// Fail fast on missing or invalid configuration, before accepting any traffic.
+// All problems are reported together, by variable name only.
+let config: ServerConfig;
+try {
+  config = loadServerConfig(process.env);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Invalid configuration");
+  process.exit(1);
+}
+
+const llmClient = createOpenAIClientFromConfig(config.openAI);
+
+const server = createApp({ llmClient, apiKey: config.apiKey }).listen(port, (error) => {
   // Express 5 passes listen errors (e.g. port in use) here; rethrow so the process crashes visibly.
   if (error) throw error;
   console.log(`BuildMedic listening on port ${port}`);

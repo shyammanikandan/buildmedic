@@ -30,7 +30,7 @@ BuildMedic receives failed-build webhooks from GitHub Actions, fetches and trims
 
 ```sh
 npm install           # install dependencies
-npm run dev           # run locally with reload (tsx watch), port 3000 or $PORT
+npm run dev           # run locally with reload (tsx watch), loads .env (copy from .env.example), port 3000 or $PORT
 npm run lint          # ESLint (flat config, recommended rules)
 npm test              # run Vitest tests once
 npm run typecheck     # type-check everything, tests included (tsconfig.json)
@@ -38,7 +38,7 @@ npm run build         # compile to dist/, tests excluded (tsconfig.build.json)
 npm start             # run the compiled app (node dist/server.js)
 
 docker build -t buildmedic:dev .
-docker run --rm -p 3000:3000 buildmedic:dev
+docker run --rm --env-file .env -p 3000:3000 buildmedic:dev   # needs the variables from .env.example
 ```
 
 Before finishing a change, run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` (CI runs the same, plus a Docker build).
