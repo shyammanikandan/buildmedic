@@ -59,3 +59,23 @@ These are **variables, not secrets**: none of them grants access on its own. The
 ## Test the connection
 
 In GitHub, go to **Actions → AWS OIDC check → Run workflow**, choose the `main` branch, and run it. The last step prints the assumed role (`assumed-role/buildmedic-github-actions/...`). Run from any other branch, the workflow is expected to fail, because the role only trusts `main`.
+
+## Deploy workflow (push image to ECR)
+
+[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) publishes the Docker image. Why it's built this way: [decision 0005](../../docs/decisions/0005-tag-images-with-commit-sha-and-separate-deploy-workflow.md).
+
+**When it runs:** on every push to `main` (every merged pull request), and manually via **Actions → Deploy → Run workflow** on `main`. From any other branch it fails at the credentials step, because the role only trusts `main`.
+
+**What it does:**
+
+1. Signs in to AWS through OIDC, using the role above.
+2. Logs Docker in to ECR.
+3. Builds the image for `linux/amd64`.
+4. Pushes it as `<registry>/buildmedic:<commit SHA>`.
+5. Writes the full image URI to the run's job summary.
+
+Only one deploy runs at a time. A running deploy is never cancelled: newer runs wait their turn.
+
+**Tagged with the commit SHA, nothing else.** Each image tag is the full 40-character SHA of the commit it was built from, so you can always tell exactly which code an image contains, and the other way round. Tags are immutable, so a tag can never be overwritten. There is no `latest` tag: it would need to be overwritten on every deploy, and that isn't allowed. Re-running a deploy for a commit whose image is already in ECR fails at the push step. That's expected, since the image is already there.
+
+**Why CI and deploy are separate workflows:** CI ([`ci.yml`](../../.github/workflows/ci.yml)) runs lint, typecheck, tests and a Docker build on every pull request. The `main` ruleset only allows merging a pull request whose required `checks` status passed on a branch that is up to date with `main`. So every commit that reaches `main` has already passed CI, and the deploy workflow doesn't run the checks again. CI never gets AWS access, because only `deploy.yml` and the OIDC check ask for an OIDC token, and only on `main`.

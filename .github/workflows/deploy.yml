@@ -1,0 +1,63 @@
+# Builds the Docker image and pushes it to Amazon ECR, tagged with the commit SHA.
+#
+# - Runs on every push to main (i.e. every merged PR) and on demand.
+# - CI is a separate workflow (ci.yml). The main ruleset only lets in PRs whose
+#   required "checks" passed on an up-to-date branch, so this doesn't re-run them.
+# - The AWS role trusts only the main branch: a manual run from another branch
+#   fails at "Configure AWS credentials". See infra/aws/README.md.
+# - ECR tags are immutable, so there is no "latest" tag, and pushing a SHA that
+#   already exists fails.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # needed to request the OIDC token for AWS
+  contents: read
+
+# One deploy at a time. Never cancel a running deploy halfway; newer runs wait.
+concurrency:
+  group: deploy
+  cancel-in-progress: false
+
+jobs:
+  push-image:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Log in to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Set image URI
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          REPOSITORY: ${{ vars.ECR_REPOSITORY }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: echo "IMAGE=${REGISTRY}/${REPOSITORY}:${IMAGE_TAG}" >> "$GITHUB_ENV"
+
+      - name: Build image (linux/amd64)
+        run: docker build --platform linux/amd64 -t "$IMAGE" .
+
+      - name: Push image to ECR
+        run: docker push "$IMAGE"
+
+      - name: Write image URI to job summary
+        run: |
+          {
+            echo "### Image pushed to ECR"
+            echo ""
+            echo "\`$IMAGE\`"
+          } >> "$GITHUB_STEP_SUMMARY"
