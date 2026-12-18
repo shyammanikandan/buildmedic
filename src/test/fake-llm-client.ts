@@ -10,17 +10,17 @@ export const FAKE_REPLY: CompletionResult = {
 export class FakeLLMClient implements LLMClient {
   readonly model = "fake-model";
   readonly calls: { messages: ChatMessage[]; options: CompletionOptions }[] = [];
+  readonly failWith: Error | undefined;
 
-  constructor(
-    private readonly reply: CompletionResult = FAKE_REPLY,
-    private readonly failWith?: Error,
-  ) {}
+  constructor(failWith?: Error) {
+    this.failWith = failWith;
+  }
 
   async complete(messages: ChatMessage[], options: CompletionOptions): Promise<CompletionResult> {
     this.calls.push({ messages, options });
     if (this.failWith) {
       throw this.failWith;
     }
-    return this.reply;
+    return FAKE_REPLY;
   }
 }
