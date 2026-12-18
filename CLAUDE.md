@@ -42,3 +42,30 @@ docker run --rm --env-file .env -p 3000:3000 buildmedic:dev   # needs the variab
 ```
 
 Before finishing a change, run `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` (CI runs the same, plus a Docker build).
+
+## Things to know
+
+**Deploys and config**
+- Merging to `main` deploys to production (ECS) automatically. Treat every merge as a release.
+- The app refuses to start without its required env vars. A new required var or secret must be added
+  to the ECS service in AWS *before* the code that needs it is merged, otherwise the deploy fails and
+  rolls back. When adding one, also update `.env.example`, `src/config/server-config.ts` (all vars are
+  validated together), `infra/aws/README.md`, and `infra/aws/iam/ecs-task-execution-secrets-policy.json`
+  if it's a secret. List any manual AWS steps for the developer; don't guess.
+- AWS resources are created by hand; `infra/aws/README.md` is the source of truth. Use the placeholders
+  `ACCOUNT_ID` and `XXXXXX` (secret ARN suffix), never real IDs.
+- For AWS CLI commands and IAM actions, check the current docs or `aws <cmd> help`; ECS Express Mode is new.
+
+**Code**
+- `createApp()` takes its dependencies (`llmClient`, `apiKey`). Only `src/server.ts` creates real clients.
+  Tests use `src/test/fake-llm-client.ts` (excluded from the build).
+- Never log or return request content (CI logs), keys, or provider error messages. Log only the error
+  name/status.
+- Changing `src/explain/prompt.ts` means bumping `PROMPT_VERSION`.
+
+**Versions**
+- TypeScript is pinned to `~6.0` because typescript-eslint doesn't support 7 yet. Don't bump it.
+- The Node major version lives in three places: the Dockerfile, `ci.yml` and `@types/node`. Change them together.
+
+**Workflows**
+- In GitHub Actions, put `${{ }}` expressions in `env:`, never inline in `run:` scripts.
