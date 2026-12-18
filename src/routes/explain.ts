@@ -18,11 +18,10 @@ const explainBodySchema = z.object({
 /** Short, safe description of an error for logs: class name and HTTP status only, never the message. */
 function describeError(error: unknown): string {
   const name = error instanceof Error ? error.name : typeof error;
-  const status =
-    typeof error === "object" && error !== null && "status" in error && typeof error.status === "number"
-      ? `, status ${error.status}`
-      : "";
-  return `${name}${status}`;
+  if (typeof error === "object" && error !== null && "status" in error && typeof error.status === "number") {
+    return `${name}, status ${error.status}`;
+  }
+  return name;
 }
 
 export function createExplainRouter(llmClient: LLMClient): Router {

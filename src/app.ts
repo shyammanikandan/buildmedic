@@ -15,7 +15,10 @@ const jsonErrorHandler: ErrorRequestHandler = (error, _req, res, next) => {
     next(error);
     return;
   }
-  const type = typeof error === "object" && error !== null && "type" in error ? error.type : undefined;
+  let type: unknown;
+  if (typeof error === "object" && error !== null && "type" in error) {
+    type = error.type;
+  }
   if (type === "entity.too.large") {
     res.status(413).json({ error: "Payload too large" });
     return;
