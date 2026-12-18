@@ -90,10 +90,18 @@ In GitHub, go to **Actions → AWS OIDC check → Run workflow**, choose the `ma
    - Sending only an image would risk resetting them (for example the port back to the default 80).
 4. Waits until ECS has started a deployment with the new task definition.
 5. Waits until the service is stable (`aws ecs wait services-stable`, up to 20 minutes).
-6. Checks that the **new** task definition is the live one and that its rollout completed.
-   - This catches a deployment that failed its health checks and was rolled back to the previous version. A rolled-back service also counts as "stable", so the wait alone wouldn't notice.
-   - If anything fails or times out, the job fails.
-7. Writes the image, service, task definition and result to the job summary, even when the deploy failed.
+6. Waits for the rollout to actually finish, because a stable service isn't the end of a deploy.
+   - **Canary and bake time:** ECS Express Mode deploys as a **canary**. It moves some traffic to the new version, then waits a **bake time** (about 3 minutes here) before finishing. `services-stable` can return during the bake, while the rollout is still `IN_PROGRESS`.
+   - **Polling:** the job checks the new deployment's `rolloutState` every 15 seconds, for up to 15 minutes, and prints each result in the log.
+     - `COMPLETED` (and the new version is the primary deployment) means success.
+     - `IN_PROGRESS` means keep waiting.
+     - `FAILED`, or the new deployment disappearing from the list (it was replaced), means the job fails with "failed or rolled back".
+     - Still `IN_PROGRESS` after 15 minutes means the job fails with a timeout message.
+   - **Automatic rollback:** if the new tasks fail their health checks during the canary or the bake time, ECS rolls back to the previous version on its own. The app keeps serving the old version, and the workflow fails.
+   - The job watches the deployment of the **new** task definition, not just "the primary deployment". A rollback creates a new primary deployment, running the old version, that completes successfully, and that must not count as success.
+7. Writes the image, service, task definition, final rollout state and result to the job summary, even when the deploy failed.
+
+In the worst case the `deploy` job waits about 40 minutes: 5 minutes for the deployment to start, 20 to become stable and 15 for the rollout. Its timeout is 45 minutes.
 
 Only one deploy runs at a time. A running deploy is never cancelled: newer runs wait their turn.
 
