@@ -1,6 +1,6 @@
 import { createApp } from "./app.js";
 import { loadServerConfig, type ServerConfig } from "./config/server-config.js";
-import { createOpenAIClientFromConfig } from "./llm/openai-client.js";
+import { createOpenAIClient } from "./llm/openai-client.js";
 
 const SHUTDOWN_TIMEOUT_MS = 10_000;
 
@@ -16,7 +16,7 @@ try {
   process.exit(1);
 }
 
-const llmClient = createOpenAIClientFromConfig(config.openAI);
+const llmClient = createOpenAIClient(config.openAI);
 
 const server = createApp({ llmClient, apiKey: config.apiKey }).listen(port, (error) => {
   // Express 5 passes listen errors (e.g. port in use) here; rethrow so the process crashes visibly.

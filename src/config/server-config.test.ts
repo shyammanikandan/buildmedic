@@ -15,6 +15,21 @@ describe("loadServerConfig", () => {
     });
   });
 
+  it("defaults the OpenAI timeout to 20000 ms", () => {
+    expect(loadServerConfig(VALID_ENV).openAI.timeoutMs).toBe(20_000);
+  });
+
+  it("treats an empty value as missing", () => {
+    expect(() => loadServerConfig({ ...VALID_ENV, OPENAI_API_KEY: "" })).toThrow(/OPENAI_API_KEY is required/);
+  });
+
+  it("names an invalid timeout without echoing secret values", () => {
+    const call = () => loadServerConfig({ ...VALID_ENV, OPENAI_TIMEOUT_MS: "soon" });
+
+    expect(call).toThrow(/OPENAI_TIMEOUT_MS must be a positive integer/);
+    expect(call).not.toThrow(/sk-test-not-real/);
+  });
+
   it("lists every missing variable in one error", () => {
     expect(() => loadServerConfig({})).toThrow(
       "Invalid configuration: OPENAI_API_KEY is required; OPENAI_MODEL is required; BUILDMEDIC_API_KEY is required",
