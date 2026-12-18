@@ -1,7 +1,5 @@
-export type ChatRole = "system" | "user" | "assistant";
-
 export interface ChatMessage {
-  role: ChatRole;
+  role: "system" | "user" | "assistant";
   content: string;
 }
 

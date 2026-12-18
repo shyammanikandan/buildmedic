@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import type { RequestHandler } from "express";
 
-export const API_KEY_HEADER = "x-api-key";
+const API_KEY_HEADER = "x-api-key";
 
 /** SHA-256 digest of a UTF-8 string. */
 function sha256(value: string): Buffer {
@@ -12,7 +12,7 @@ function sha256(value: string): Buffer {
  * Constant-time comparison of two keys of any length. Hashing both first gives
  * equal-length buffers, so timingSafeEqual never throws and the key's length isn't leaked.
  */
-export function apiKeysMatch(provided: string, expected: string): boolean {
+function apiKeysMatch(provided: string, expected: string): boolean {
   return timingSafeEqual(sha256(provided), sha256(expected));
 }
 
