@@ -1,0 +1,32 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "DescribeAndUpdateBuildmedicService",
+      "Effect": "Allow",
+      "Action": [
+        "ecs:DescribeExpressGatewayService",
+        "ecs:UpdateExpressGatewayService",
+        "ecs:DescribeServices"
+      ],
+      "Resource": "arn:aws:ecs:eu-west-1:ACCOUNT_ID:service/default/buildmedic"
+    },
+    {
+      "Sid": "RegisterNewTaskDefinitionRevision",
+      "Effect": "Allow",
+      "Action": "ecs:RegisterTaskDefinition",
+      "Resource": "arn:aws:ecs:eu-west-1:ACCOUNT_ID:task-definition/*"
+    },
+    {
+      "Sid": "PassExecutionRoleToEcsTasksOnly",
+      "Effect": "Allow",
+      "Action": "iam:PassRole",
+      "Resource": "arn:aws:iam::ACCOUNT_ID:role/buildmedic-ecs-task-execution",
+      "Condition": {
+        "StringEquals": {
+          "iam:PassedToService": "ecs-tasks.amazonaws.com"
+        }
+      }
+    }
+  ]
+}

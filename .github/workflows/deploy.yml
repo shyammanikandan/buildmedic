@@ -1,4 +1,5 @@
-# Builds the Docker image and pushes it to Amazon ECR, tagged with the commit SHA.
+# Builds the Docker image, pushes it to Amazon ECR (tagged with the commit SHA),
+# then deploys it to the ECS Express Mode service and waits until it's healthy.
 #
 # - Runs on every push to main (i.e. every merged PR) and on demand.
 # - CI is a separate workflow (ci.yml). The main ruleset only lets in PRs whose
@@ -6,7 +7,7 @@
 # - The AWS role trusts only the main branch: a manual run from another branch
 #   fails at "Configure AWS credentials". See infra/aws/README.md.
 # - ECR tags are immutable, so there is no "latest" tag, and pushing a SHA that
-#   already exists fails.
+#   already exists fails (the deploy job is then skipped).
 
 name: Deploy
 
@@ -27,6 +28,8 @@ concurrency:
 jobs:
   push-image:
     runs-on: ubuntu-latest
+    outputs:
+      image: ${{ steps.image.outputs.uri }}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -42,11 +45,15 @@ jobs:
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Set image URI
+        id: image
         env:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
           REPOSITORY: ${{ vars.ECR_REPOSITORY }}
           IMAGE_TAG: ${{ github.sha }}
-        run: echo "IMAGE=${REGISTRY}/${REPOSITORY}:${IMAGE_TAG}" >> "$GITHUB_ENV"
+        run: |
+          uri="${REGISTRY}/${REPOSITORY}:${IMAGE_TAG}"
+          echo "IMAGE=$uri" >> "$GITHUB_ENV"
+          echo "uri=$uri" >> "$GITHUB_OUTPUT"
 
       - name: Build image (linux/amd64)
         run: docker build --platform linux/amd64 -t "$IMAGE" .
@@ -60,4 +67,103 @@ jobs:
             echo "### Image pushed to ECR"
             echo ""
             echo "\`$IMAGE\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    needs: push-image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      IMAGE: ${{ needs.push-image.outputs.image }}
+      SERVICE_ARN: ${{ vars.ECS_SERVICE_ARN }}
+    steps:
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Resolve cluster, service and current task definition
+        run: |
+          # SERVICE_ARN looks like arn:aws:ecs:<region>:<account>:service/<cluster>/<service>
+          path="${SERVICE_ARN#*:service/}"
+          cluster="${path%%/*}"
+          service="${path#*/}"
+          previous=$(aws ecs describe-services --cluster "$cluster" --services "$service" \
+            --query 'services[0].deployments[?status==`PRIMARY`] | [0].taskDefinition' --output text)
+          {
+            echo "CLUSTER=$cluster"
+            echo "SERVICE=$service"
+            echo "PREVIOUS_TASK_DEF=$previous"
+          } >> "$GITHUB_ENV"
+          echo "Service $service in cluster $cluster, currently running $previous"
+
+      - name: Update service image (keep port, env vars and secrets)
+        run: |
+          # Read the live configuration. Exactly one active configuration is expected,
+          # because deploys never overlap (concurrency group "deploy").
+          aws ecs describe-express-gateway-service --service-arn "$SERVICE_ARN" \
+            --query 'service.activeConfigurations' --output json > active.json
+          count=$(jq 'length' active.json)
+          if [ "$count" -ne 1 ]; then
+            echo "::error::Expected 1 active configuration, found $count. Is another deployment still in progress?"
+            exit 1
+          fi
+          # Copy the full primaryContainer and replace ONLY the image. Not printed: it lists env vars and secret ARNs.
+          jq --arg image "$IMAGE" '.[0].primaryContainer | .image = $image | del(.. | nulls)' active.json > primary-container.json
+          aws ecs update-express-gateway-service --service-arn "$SERVICE_ARN" \
+            --primary-container file://primary-container.json \
+            --query 'service.status.statusCode' --output text
+
+      - name: Wait for the new deployment to start
+        run: |
+          for _ in $(seq 1 30); do
+            current=$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
+              --query 'services[0].deployments[?status==`PRIMARY`] | [0].taskDefinition' --output text)
+            if [ "$current" != "$PREVIOUS_TASK_DEF" ]; then
+              echo "NEW_TASK_DEF=$current" >> "$GITHUB_ENV"
+              echo "New deployment started with $current"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::No new deployment started within 5 minutes."
+          exit 1
+
+      - name: Wait until the service is stable
+        run: |
+          # Each waiter call polls for up to 10 minutes; allow two (20 minutes total).
+          for attempt in 1 2; do
+            if aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"; then
+              exit 0
+            fi
+            echo "Not stable yet (attempt $attempt)."
+          done
+          echo "::error::Service did not become stable within 20 minutes."
+          exit 1
+
+      - name: Verify the new version is live and healthy
+        run: |
+          # "Stable" alone isn't enough: if the new tasks fail health checks, ECS can roll back
+          # to the previous version, and that is also stable. Check that the new version is
+          # the primary deployment and that its rollout completed.
+          read -r live state <<< "$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
+            --query 'services[0].deployments[?status==`PRIMARY`] | [0].[taskDefinition, rolloutState]' --output text)"
+          echo "Primary deployment: $live ($state)"
+          if [ "$live" != "$NEW_TASK_DEF" ] || [ "$state" != "COMPLETED" ]; then
+            echo "::error::Deployment failed or was rolled back. Check the stopped tasks' reason and the app logs."
+            exit 1
+          fi
+
+      - name: Write deploy result to job summary
+        if: always()
+        env:
+          RESULT: ${{ job.status }}
+        run: |
+          {
+            echo "### Deploy to ECS: ${RESULT}"
+            echo ""
+            echo "- Image: \`$IMAGE\`"
+            echo "- Service: \`${SERVICE:-unknown}\` (cluster \`${CLUSTER:-unknown}\`)"
+            echo "- Task definition: \`${NEW_TASK_DEF:-not started}\`"
           } >> "$GITHUB_STEP_SUMMARY"

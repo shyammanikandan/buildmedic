@@ -10,7 +10,7 @@ All resources are in **eu-west-1** (Ireland).
 | --- | --- | --- |
 | ECR private repository `buildmedic` | Tag immutability **on**, basic scanning on push | Stores the Docker images. Once a tag is pushed it can't be overwritten, so a tag always means the same image. Basic scanning flags known vulnerabilities. |
 | IAM OIDC identity provider `token.actions.githubusercontent.com` | Audience `sts.amazonaws.com` | Lets AWS trust short-lived identity tokens issued by GitHub Actions, so no AWS keys are stored in GitHub. |
-| IAM role `buildmedic-github-actions` | Trust policy: [iam/github-oidc-trust-policy.json](iam/github-oidc-trust-policy.json). Permissions: [iam/ecr-push-policy.json](iam/ecr-push-policy.json) | The role a workflow assumes. Only the `main` branch of `shyammanikandan/buildmedic` can assume it, and that repository is matched by its numeric owner and repo IDs (see [the subject claim](#the-subject-claim-who-the-role-trusts)). The role can only push to and pull from the `buildmedic` ECR repository. |
+| IAM role `buildmedic-github-actions` | Trust policy: [iam/github-oidc-trust-policy.json](iam/github-oidc-trust-policy.json). Permissions: [iam/ecr-push-policy.json](iam/ecr-push-policy.json) and [iam/ecs-deploy-policy.json](iam/ecs-deploy-policy.json) | The role a workflow assumes. Only the `main` branch of `shyammanikandan/buildmedic` can assume it, and that repository is matched by its numeric owner and repo IDs (see [the subject claim](#the-subject-claim-who-the-role-trusts)). The role can push to and pull from the `buildmedic` ECR repository and deploy a new image to the `buildmedic` ECS service (see [ECS deploy permissions](#ecs-deploy-permissions)). |
 | ECS Express service `buildmedic` (cluster `default`, Fargate) | Port 3000, health check `/health`, 0.25 vCPU / 0.5 GB, 1 task | Runs the app behind a public HTTPS URL. See [Runtime: ECS Express Mode](#runtime-ecs-express-mode). |
 | Secrets Manager secrets `buildmedic/prod/openai-api-key`, `buildmedic/prod/github-webhook-secret` | Injected into the container as environment variables | Keeps secret values out of the image, the repo and the service config. |
 | IAM role `buildmedic-ecs-task-execution` | `AmazonECSTaskExecutionRolePolicy` + inline [iam/ecs-task-execution-secrets-policy.json](iam/ecs-task-execution-secrets-policy.json) | Used by ECS to start the task: pull the image, write logs, and read only those two secrets. |
@@ -47,6 +47,7 @@ Set under **Settings → Secrets and variables → Actions → Variables**:
 | `AWS_ROLE_ARN` | ARN of `buildmedic-github-actions` |
 | `AWS_REGION` | `eu-west-1` |
 | `ECR_REPOSITORY` | `buildmedic` |
+| `ECS_SERVICE_ARN` | ARN of the Express service, `arn:aws:ecs:eu-west-1:<account>:service/default/buildmedic` (ECS console → service overview) |
 
 These are **variables, not secrets**: none of them grants access on its own. The role ARN only works for an OIDC token that comes from this repository's `main` branch.
 
@@ -55,31 +56,64 @@ These are **variables, not secrets**: none of them grants access on its own. The
 1. **ECR:** in eu-west-1, create a private repository named `buildmedic`. Set tag immutability to *Immutable* and turn on *Scan on push* (basic scanning).
 2. **OIDC provider:** IAM → Identity providers → Add provider → OpenID Connect. Provider URL `https://token.actions.githubusercontent.com`, audience `sts.amazonaws.com`.
 3. **Role:** IAM → Roles → Create role → Custom trust policy. Paste [iam/github-oidc-trust-policy.json](iam/github-oidc-trust-policy.json) with `ACCOUNT_ID` replaced. The `sub` value must use the ID-based format (see [the subject claim](#the-subject-claim-who-the-role-trusts)). Name it `buildmedic-github-actions`.
-4. **Permissions:** on the role, add an inline policy from [iam/ecr-push-policy.json](iam/ecr-push-policy.json) with `ACCOUNT_ID` replaced.
-5. **GitHub:** add the three repository variables above.
+4. **Permissions:** on the role, add inline policies from [iam/ecr-push-policy.json](iam/ecr-push-policy.json) and [iam/ecs-deploy-policy.json](iam/ecs-deploy-policy.json) with `ACCOUNT_ID` replaced. The ECS policy only matters once the ECS service exists (see [Runtime](#runtime-ecs-express-mode)).
+5. **GitHub:** add the repository variables above. `ECS_SERVICE_ARN` can only be set once the ECS service exists.
 6. **Test:** run the workflow described below.
 
 ## Test the connection
 
 In GitHub, go to **Actions → AWS OIDC check → Run workflow**, choose the `main` branch, and run it. The last step prints the assumed role (`assumed-role/buildmedic-github-actions/...`). Run from any other branch, the workflow is expected to fail, because the role only trusts `main`.
 
-## Deploy workflow (push image to ECR)
+## Deploy workflow
 
-[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) publishes the Docker image. Why it's built this way: [decision 0005](../../docs/decisions/0005-tag-images-with-commit-sha-and-separate-deploy-workflow.md).
+[`.github/workflows/deploy.yml`](../../.github/workflows/deploy.yml) builds the image, pushes it to ECR and deploys it to the ECS service. Why it's built this way: [decision 0005](../../docs/decisions/0005-tag-images-with-commit-sha-and-separate-deploy-workflow.md) (image tags, separate workflow) and [decision 0007](../../docs/decisions/0007-auto-deploy-to-ecs-on-merge-to-main.md) (automatic deploy).
+
+**The flow:** merge a PR into `main` → **push image** → **update the service** → **wait until it's healthy**.
 
 **When it runs:** on every push to `main` (every merged pull request), and manually via **Actions → Deploy → Run workflow** on `main`. From any other branch it fails at the credentials step, because the role only trusts `main`.
 
-**What it does:**
+**Job 1, `push-image`:**
 
 1. Signs in to AWS through OIDC, using the role above.
 2. Logs Docker in to ECR.
 3. Builds the image for `linux/amd64`.
 4. Pushes it as `<registry>/buildmedic:<commit SHA>`.
-5. Writes the full image URI to the run's job summary.
+5. Writes the full image URI to the job summary, and passes it to the next job as an output.
+
+**Job 2, `deploy`** (runs only if `push-image` succeeded):
+
+1. Signs in to AWS through OIDC, with the same role.
+2. Reads the cluster and service name from `ECS_SERVICE_ARN`, and notes the task definition that's running now.
+3. Reads the service's live configuration (`aws ecs describe-express-gateway-service`).
+   - It takes the full `primaryContainer` and replaces **only** the image, using `jq`.
+   - It sends the whole `primaryContainer` back (`aws ecs update-express-gateway-service`), so the port, environment variables, secrets and log settings are kept.
+   - Sending only an image would risk resetting them (for example the port back to the default 80).
+4. Waits until ECS has started a deployment with the new task definition.
+5. Waits until the service is stable (`aws ecs wait services-stable`, up to 20 minutes).
+6. Checks that the **new** task definition is the live one and that its rollout completed.
+   - This catches a deployment that failed its health checks and was rolled back to the previous version. A rolled-back service also counts as "stable", so the wait alone wouldn't notice.
+   - If anything fails or times out, the job fails.
+7. Writes the image, service, task definition and result to the job summary, even when the deploy failed.
 
 Only one deploy runs at a time. A running deploy is never cancelled: newer runs wait their turn.
 
-**Tagged with the commit SHA, nothing else.** Each image tag is the full 40-character SHA of the commit it was built from, so you can always tell exactly which code an image contains, and the other way round. Tags are immutable, so a tag can never be overwritten. There is no `latest` tag: it would need to be overwritten on every deploy, and that isn't allowed. Re-running a deploy for a commit whose image is already in ECR fails at the push step. That's expected, since the image is already there.
+**Tagged with the commit SHA, nothing else.** Each image tag is the full 40-character SHA of the commit it was built from, so you can always tell exactly which code an image contains, and the other way round. Tags are immutable, so a tag can never be overwritten. There is no `latest` tag: it would need to be overwritten on every deploy, and that isn't allowed. Re-running a deploy for a commit whose image is already in ECR fails at the push step, and the `deploy` job is skipped. To redeploy older code, revert the PR instead: that creates a new commit and a new image.
+
+### ECS deploy permissions
+
+[iam/ecs-deploy-policy.json](iam/ecs-deploy-policy.json) is attached to `buildmedic-github-actions` as an inline policy. It allows only what the `deploy` job needs:
+
+| Action | Resource | Why |
+| --- | --- | --- |
+| `ecs:DescribeExpressGatewayService`, `ecs:UpdateExpressGatewayService`, `ecs:DescribeServices` | Only the `buildmedic` service: `arn:aws:ecs:eu-west-1:ACCOUNT_ID:service/default/buildmedic` | Read the live config, change the image, and watch the deployment. |
+| `ecs:RegisterTaskDefinition` | `arn:aws:ecs:eu-west-1:ACCOUNT_ID:task-definition/*` | Changing the image makes ECS register a new task definition revision on our behalf. AWS lists this as a required dependent action of `UpdateExpressGatewayService`. The family name is chosen by Express Mode, so the policy allows any task definition in this account and region. To narrow it, replace `*` with `<family>:*`, using the family from the service's task definition ARN. |
+| `iam:PassRole` | Only `buildmedic-ecs-task-execution`, and only when `iam:PassedToService` = `ecs-tasks.amazonaws.com` | The new task definition names the execution role, so the deploy must be allowed to "pass" that role to ECS. |
+
+**Why PassRole is limited:** `iam:PassRole` decides which roles this pipeline can hand to an AWS service. If it were allowed on `*`, anyone able to change the deploy could attach a more powerful role, for example an admin role, to a task and gain its permissions. Limiting it to the one execution role, and only for ECS tasks, means the pipeline can only ever start tasks with the permissions that role already has.
+
+**No action needs `"*"` as the resource.** Every ECS action used here supports resource-level permissions (see AWS's "Actions, resources, and condition keys for Amazon ECS"). The only wildcard is the task-definition family above, and it's still limited to `task-definition` resources in this account and region.
+
+**If a deploy fails with `AccessDenied`:** CloudTrail (Event history, filtered by the role's user name) shows the exact action that was denied. For example, AWS also lists `ecs:CreateGateway` and `ecs:AssociateGatewayWithCluster` as dependent actions of the update. They are left out on purpose, because changing only the image doesn't create or change the gateway. If AWS ever requires one of them, add it scoped as narrowly as possible.
 
 **Why CI and deploy are separate workflows:** CI ([`ci.yml`](../../.github/workflows/ci.yml)) runs lint, typecheck, tests and a Docker build on every pull request. The `main` ruleset only allows merging a pull request whose required `checks` status passed on a branch that is up to date with `main`. So every commit that reaches `main` has already passed CI, and the deploy workflow doesn't run the checks again. CI never gets AWS access, because only `deploy.yml` and the OIDC check ask for an OIDC token, and only on `main`.
 
@@ -91,7 +125,7 @@ The app runs on **ECS Fargate**. The service was created by hand with **ECS Expr
 
 - **Express service `buildmedic`** in cluster **`default`**, eu-west-1.
 - **Public HTTPS URL:** generated by Express Mode and deliberately not written here. To find it, open the ECS console → Clusters → `default` → Services → `buildmedic`; the URL is on the service overview.
-- **Image:** from ECR, `buildmedic:<commit SHA>`, built by the [deploy workflow](#deploy-workflow-push-image-to-ecr).
+- **Image:** from ECR, `buildmedic:<commit SHA>`, built and deployed by the [deploy workflow](#deploy-workflow) on every merge to `main`.
 - **Container port: 3000.** This matches the default in `src/server.ts` and `EXPOSE 3000` in the Dockerfile.
 - **Health check path:** `/health`.
 - **Size:** 0.25 vCPU / 0.5 GB, the smallest Fargate size.
