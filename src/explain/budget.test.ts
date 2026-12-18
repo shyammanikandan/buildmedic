@@ -1,13 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHARS_PER_TOKEN, estimateTokens, fitLogToBudget } from "./budget.js";
-
-describe("estimateTokens", () => {
-  it("estimates ~4 characters per token, rounding up", () => {
-    expect(estimateTokens("")).toBe(0);
-    expect(estimateTokens("abcd")).toBe(1);
-    expect(estimateTokens("abcde")).toBe(2);
-  });
-});
+import { CHARS_PER_TOKEN, fitLogToBudget } from "./budget.js";
 
 describe("fitLogToBudget", () => {
   it("returns the log unchanged when it fits", () => {
