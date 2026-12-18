@@ -12,8 +12,8 @@ All resources are in **eu-west-1** (Ireland).
 | IAM OIDC identity provider `token.actions.githubusercontent.com` | Audience `sts.amazonaws.com` | Lets AWS trust short-lived identity tokens issued by GitHub Actions, so no AWS keys are stored in GitHub. |
 | IAM role `buildmedic-github-actions` | Trust policy: [iam/github-oidc-trust-policy.json](iam/github-oidc-trust-policy.json). Permissions: [iam/ecr-push-policy.json](iam/ecr-push-policy.json) and [iam/ecs-deploy-policy.json](iam/ecs-deploy-policy.json) | The role a workflow assumes. Only the `main` branch of `shyammanikandan/buildmedic` can assume it, and that repository is matched by its numeric owner and repo IDs (see [the subject claim](#the-subject-claim-who-the-role-trusts)). The role can push to and pull from the `buildmedic` ECR repository and deploy a new image to the `buildmedic` ECS service (see [ECS deploy permissions](#ecs-deploy-permissions)). |
 | ECS Express service `buildmedic` (cluster `default`, Fargate) | Port 3000, health check `/health`, 0.25 vCPU / 0.5 GB, 1 task | Runs the app behind a public HTTPS URL. See [Runtime: ECS Express Mode](#runtime-ecs-express-mode). |
-| Secrets Manager secrets `buildmedic/prod/openai-api-key`, `buildmedic/prod/github-webhook-secret` | Injected into the container as environment variables | Keeps secret values out of the image, the repo and the service config. |
-| IAM role `buildmedic-ecs-task-execution` | `AmazonECSTaskExecutionRolePolicy` + inline [iam/ecs-task-execution-secrets-policy.json](iam/ecs-task-execution-secrets-policy.json) | Used by ECS to start the task: pull the image, write logs, and read only those two secrets. |
+| Secrets Manager secrets `buildmedic/prod/openai-api-key`, `buildmedic/prod/github-webhook-secret`, `buildmedic/prod/api-key` | Injected into the container as environment variables | Keeps secret values out of the image, the repo and the service config. |
+| IAM role `buildmedic-ecs-task-execution` | `AmazonECSTaskExecutionRolePolicy` + inline [iam/ecs-task-execution-secrets-policy.json](iam/ecs-task-execution-secrets-policy.json) | Used by ECS to start the task: pull the image, write logs, and read only those three secrets. |
 
 `ACCOUNT_ID` in the JSON files is a placeholder. So is `XXXXXX`, which stands for the random 6-character suffix AWS adds to each secret's ARN. Replace them with the real values when you apply a policy, and never commit the real values.
 
@@ -144,8 +144,14 @@ The app runs on **ECS Fargate**. The service was created by hand with **ECS Expr
 | Name in the container | Source |
 | --- | --- |
 | `NODE_ENV` | Plain environment variable: `production` |
+| `OPENAI_MODEL` | Plain environment variable: `gpt-4.1-mini` |
 | `OPENAI_API_KEY` | Secrets Manager: `buildmedic/prod/openai-api-key` |
+| `BUILDMEDIC_API_KEY` | Secrets Manager: `buildmedic/prod/api-key` (the key callers send in the `x-api-key` header for `POST /explain`) |
 | `GITHUB_WEBHOOK_SECRET` | Secrets Manager: `buildmedic/prod/github-webhook-secret` |
+
+`OPENAI_TIMEOUT_MS` is optional (default 20000) and isn't set in production. The app **refuses to start** if `OPENAI_API_KEY`, `OPENAI_MODEL` or `BUILDMEDIC_API_KEY` is missing. The task then stops right away and the deployment rolls back, so add new variables to the service *before* merging code that needs them.
+
+The deploy workflow copies the service's live container settings and changes only the image, so variables and secrets added in the console are kept on every deploy.
 
 ECS reads the secrets **once, when a task starts**, and passes them in as environment variables. If you change a secret's value, start a new deployment so the task picks it up. Secret values never go in this repo.
 
@@ -153,7 +159,7 @@ ECS reads the secrets **once, when a task starts**, and passes them in as enviro
 
 - **Task execution role `buildmedic-ecs-task-execution`:** used by ECS itself to start the task.
   - The AWS managed policy `AmazonECSTaskExecutionRolePolicy` lets it pull the image from ECR and write logs.
-  - The inline policy [iam/ecs-task-execution-secrets-policy.json](iam/ecs-task-execution-secrets-policy.json) lets it read only the two secrets above.
+  - The inline policy [iam/ecs-task-execution-secrets-policy.json](iam/ecs-task-execution-secrets-policy.json) lets it read only the three secrets above.
 - **Infrastructure role:** created by Express Mode. ECS uses it to manage the load balancer, networking and scaling on our behalf.
 - **No task role.** The app doesn't call any AWS APIs yet. When it does, add a task role with only the permissions it needs.
 
@@ -179,7 +185,7 @@ Most problems are explained by one of those two. These were the two real issues 
 Do these steps in order:
 
 1. **Image:** make sure an image exists in ECR. Merge to `main`, or run the Deploy workflow, and note the image URI from the job summary.
-2. **Secrets:** in Secrets Manager (eu-west-1), create `buildmedic/prod/openai-api-key` and `buildmedic/prod/github-webhook-secret` as plain-text secrets. Note each secret's full ARN: AWS adds a random 6-character suffix.
+2. **Secrets:** in Secrets Manager (eu-west-1), create `buildmedic/prod/openai-api-key`, `buildmedic/prod/github-webhook-secret` and `buildmedic/prod/api-key` (a long random value) as plain-text secrets. Note each secret's full ARN: AWS adds a random 6-character suffix.
 3. **Execution role:** in IAM, create the role `buildmedic-ecs-task-execution` for the *Elastic Container Service Task* use case.
    - Attach `AmazonECSTaskExecutionRolePolicy`.
    - Add the inline policy from [iam/ecs-task-execution-secrets-policy.json](iam/ecs-task-execution-secrets-policy.json), replacing `ACCOUNT_ID` and `XXXXXX` with the real values.
@@ -187,8 +193,8 @@ Do these steps in order:
    - Image: the URI from step 1 (with its SHA tag).
    - Container port `3000`, health check path `/health`.
    - 0.25 vCPU / 0.5 GB, auto scaling min 1 / max 1.
-   - Environment variable `NODE_ENV=production`.
-   - Secrets `OPENAI_API_KEY` and `GITHUB_WEBHOOK_SECRET` from the two secret ARNs.
+   - Environment variables `NODE_ENV=production` and `OPENAI_MODEL=gpt-4.1-mini`.
+   - Secrets `OPENAI_API_KEY`, `BUILDMEDIC_API_KEY` and `GITHUB_WEBHOOK_SECRET` from the three secret ARNs.
    - Task execution role: `buildmedic-ecs-task-execution`.
    - Let Express Mode create the infrastructure role.
    - No task role.

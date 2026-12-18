@@ -1,11 +1,49 @@
-import express, { type Express } from "express";
+import express, { type ErrorRequestHandler, type Express } from "express";
+import { requireApiKey } from "./auth/api-key.js";
+import type { LLMClient } from "./llm/types.js";
+import { createExplainRouter, MAX_LOG_BYTES } from "./routes/explain.js";
 
-export function createApp(): Express {
+export interface AppDependencies {
+  llmClient: LLMClient;
+  /** Expected value of the x-api-key header for protected routes. */
+  apiKey: string;
+}
+
+/** Turns body-parser and unexpected errors into short JSON responses (no stack traces, no request data). */
+const jsonErrorHandler: ErrorRequestHandler = (error, _req, res, next) => {
+  if (res.headersSent) {
+    next(error);
+    return;
+  }
+  const type = typeof error === "object" && error !== null && "type" in error ? error.type : undefined;
+  if (type === "entity.too.large") {
+    res.status(413).json({ error: "Payload too large" });
+    return;
+  }
+  if (type === "entity.parse.failed") {
+    res.status(400).json({ error: "Invalid JSON body" });
+    return;
+  }
+  console.error(`Unhandled error (${error instanceof Error ? error.name : typeof error})`);
+  res.status(500).json({ error: "Internal server error" });
+};
+
+export function createApp({ llmClient, apiKey }: AppDependencies): Express {
   const app = express();
 
   app.get("/health", (_req, res) => {
     res.status(200).json({ status: "ok", uptime: process.uptime() });
   });
+
+  // Auth runs before body parsing, so unauthenticated callers can't make us parse large bodies.
+  app.use(
+    "/explain",
+    requireApiKey(apiKey),
+    express.json({ limit: MAX_LOG_BYTES }),
+    createExplainRouter(llmClient),
+  );
+
+  app.use(jsonErrorHandler);
 
   return app;
 }
