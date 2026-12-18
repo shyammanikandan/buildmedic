@@ -3,6 +3,7 @@ import type { RequestHandler } from "express";
 
 export const API_KEY_HEADER = "x-api-key";
 
+/** SHA-256 digest of a UTF-8 string. */
 function sha256(value: string): Buffer {
   return createHash("sha256").update(value, "utf8").digest();
 }

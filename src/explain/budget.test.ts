@@ -8,11 +8,11 @@ describe("fitLogToBudget", () => {
   });
 
   it("keeps the end of the log and marks how much was truncated", () => {
-    const firstLine = "FIRST LINE\n"; // 11 chars
-    const middle = "m".repeat(50); // 50 chars
-    const end = "x".repeat(41) + "ERROR: build failed"; // 60 chars
-    const log = firstLine + middle + end; // 121 chars
-    const maxTokens = 20; // 80 chars
+    const firstLine = "FIRST LINE\n";
+    const middle = "m".repeat(50);
+    const end = "x".repeat(41) + "ERROR: build failed";
+    const log = firstLine + middle + end;
+    const maxTokens = 20;
 
     const result = fitLogToBudget(log, maxTokens);
 
