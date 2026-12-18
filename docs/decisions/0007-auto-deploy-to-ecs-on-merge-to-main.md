@@ -41,3 +41,11 @@ The service's configuration includes the container port, environment variables a
 - The deploy waits up to about 25 minutes in the worst case. With one deploy at a time, a quick series of merges queues up.
 - The `deploy` job depends on the Express Mode CLI commands and field names (`activeConfigurations[0].primaryContainer`). If AWS changes them, the job fails loudly instead of deploying something wrong.
 - The role can now change the running service, so its trust policy (only `main` of this repository) matters even more.
+
+## Update (2026-12-18): canary bake time
+
+The first real deploy succeeded, but the workflow reported it as failed. ECS Express Mode deploys as a canary with a bake time (about 3 minutes) after the traffic shift. The deployment's `rolloutState` therefore stays `IN_PROGRESS` for a while after `services-stable` returns, and the verify step read it only once.
+
+- **The verify step now polls.** It checks the new deployment's `rolloutState` every 15 seconds, for up to 15 minutes, and prints each result. `COMPLETED` is success, and `IN_PROGRESS` means keep waiting. It fails only when the state is `FAILED`, when the new deployment has been replaced, or on timeout, and the message says which.
+- **It watches our deployment, not "the primary one".** During an automatic rollback, ECS creates a new primary deployment that runs the previous version and completes successfully. Following only the primary would report a rollback as a success.
+- **Consequences:** a successful deploy now takes a few minutes longer, because of the bake time. The worst-case wait is about 40 minutes (the job timeout is now 45), which replaces "about 25 minutes" above. The job summary also shows the final rollout state.

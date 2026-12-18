@@ -72,7 +72,8 @@ jobs:
   deploy:
     needs: push-image
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # Worst case: 5 min (start) + 20 min (stable) + 15 min (rollout incl. canary bake) + overhead.
+    timeout-minutes: 45
     env:
       IMAGE: ${{ needs.push-image.outputs.image }}
       SERVICE_ARN: ${{ vars.ECS_SERVICE_ARN }}
@@ -144,16 +145,46 @@ jobs:
 
       - name: Verify the new version is live and healthy
         run: |
-          # "Stable" alone isn't enough: if the new tasks fail health checks, ECS can roll back
-          # to the previous version, and that is also stable. Check that the new version is
-          # the primary deployment and that its rollout completed.
-          read -r live state <<< "$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
-            --query 'services[0].deployments[?status==`PRIMARY`] | [0].[taskDefinition, rolloutState]' --output text)"
-          echo "Primary deployment: $live ($state)"
-          if [ "$live" != "$NEW_TASK_DEF" ] || [ "$state" != "COMPLETED" ]; then
-            echo "::error::Deployment failed or was rolled back. Check the stopped tasks' reason and the app logs."
-            exit 1
-          fi
+          # "Stable" isn't the end: Express Mode deploys as a canary with a bake time, so the
+          # rollout stays IN_PROGRESS for a few minutes after services-stable returns.
+          # Poll OUR deployment (the one running NEW_TASK_DEF), not "the PRIMARY one": an automatic
+          # rollback creates a new PRIMARY deployment with the old task definition that completes fine.
+          interval=15
+          max_polls=60 # 60 x 15 s = 15 minutes
+          state="unknown"
+          for poll in $(seq 1 "$max_polls"); do
+            IFS=$'\t' read -r status state reason <<< "$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
+              --query "services[0].deployments[?taskDefinition=='${NEW_TASK_DEF}'] | [0].[status, rolloutState, rolloutStateReason]" \
+              --output text)"
+            echo "poll ${poll}/${max_polls}: status=${status} rolloutState=${state} (${reason:-no reason})"
+
+            if [ "$status" = "None" ] || [ -z "$status" ]; then
+              state="REPLACED"
+              echo "ROLLOUT_STATE=$state" >> "$GITHUB_ENV"
+              echo "::error::Deployment failed or was rolled back: the new deployment is no longer listed (it was replaced). Check the stopped tasks' reason and the app logs."
+              exit 1
+            fi
+            case "$state" in
+              COMPLETED)
+                echo "ROLLOUT_STATE=$state" >> "$GITHUB_ENV"
+                if [ "$status" != "PRIMARY" ]; then
+                  echo "::error::Deployment completed but is not the primary deployment (status $status)."
+                  exit 1
+                fi
+                echo "Deployment completed: $NEW_TASK_DEF is live."
+                exit 0
+                ;;
+              FAILED)
+                echo "ROLLOUT_STATE=$state" >> "$GITHUB_ENV"
+                echo "::error::Deployment failed or was rolled back (rolloutState FAILED: ${reason}). Check the stopped tasks' reason and the app logs."
+                exit 1
+                ;;
+            esac
+            sleep "$interval"
+          done
+          echo "ROLLOUT_STATE=TIMED_OUT (last: $state)" >> "$GITHUB_ENV"
+          echo "::error::Timed out after 15 minutes waiting for the deployment to finish (last rolloutState: ${state}). Check the ECS console; ECS may still finish or roll back on its own."
+          exit 1
 
       - name: Write deploy result to job summary
         if: always()
@@ -166,4 +197,5 @@ jobs:
             echo "- Image: \`$IMAGE\`"
             echo "- Service: \`${SERVICE:-unknown}\` (cluster \`${CLUSTER:-unknown}\`)"
             echo "- Task definition: \`${NEW_TASK_DEF:-not started}\`"
+            echo "- Rollout state: \`${ROLLOUT_STATE:-unknown}\`"
           } >> "$GITHUB_STEP_SUMMARY"
