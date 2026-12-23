@@ -6,13 +6,14 @@ const configSchema = z.object({
   OPENAI_API_KEY: z.string().min(1),
   OPENAI_MODEL: z.string().min(1),
   BUILDMEDIC_API_KEY: z.string().min(1),
+  GITHUB_WEBHOOK_SECRET: z.string().min(1),
 });
 
 const config = configSchema.parse(process.env);
 const port = Number(process.env.PORT) || 3000;
 
 const llm = createOpenAIClient(config.OPENAI_API_KEY, config.OPENAI_MODEL);
-const app = createApp(llm, config.BUILDMEDIC_API_KEY);
+const app = createApp(llm, config.BUILDMEDIC_API_KEY, config.GITHUB_WEBHOOK_SECRET);
 
 const server = app.listen(port, (error) => {
   if (error) throw error;

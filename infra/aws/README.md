@@ -34,9 +34,9 @@ The trust policy's subject uses GitHub's numeric IDs: `repo:<owner>@<ownerId>/<r
 | `BUILDMEDIC_API_KEY` | Secret `buildmedic/prod/api-key` |
 | `GITHUB_WEBHOOK_SECRET` | Secret `buildmedic/prod/github-webhook-secret` |
 
-`GITHUB_WEBHOOK_SECRET` is already set on the ECS service, but no code uses it yet.
+`GITHUB_WEBHOOK_SECRET` checks the signature of GitHub webhooks. It must match the secret set on the GitHub webhook.
 
-The app won't start without `OPENAI_API_KEY`, `OPENAI_MODEL` and `BUILDMEDIC_API_KEY`, and the deploy then rolls back. Add new variables to the service **before** merging code that needs them. ECS reads secrets only when a task starts, so start a new deployment after changing a secret.
+The app won't start without `OPENAI_API_KEY`, `OPENAI_MODEL`, `BUILDMEDIC_API_KEY` and `GITHUB_WEBHOOK_SECRET`, and the deploy then rolls back. Add new variables to the service **before** merging code that needs them. ECS reads secrets only when a task starts, so start a new deployment after changing a secret.
 
 ## Deploy
 

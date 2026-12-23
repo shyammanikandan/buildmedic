@@ -3,9 +3,9 @@
 BuildMedic explains failed CI builds: `POST /explain` takes a build log and asks an LLM why it failed.
 It's a simple, working project. Keep the code easy to read and explain.
 
-- Built so far: Docker, CI/CD & AWS, LLM basics, structured output, evaluation script.
-- Next PRs (don't build early): GitHub webhook, fetching logs with secret redaction, PR
-  comments.
+- Built so far: Docker, CI/CD & AWS, LLM basics, structured output, evaluation script,
+  GitHub webhook.
+- Next PRs (don't build early): fetching logs with secret redaction, PR comments.
 - Out of scope: RAG, tool calling, a database and a queue.
 
 ## Today
@@ -15,6 +15,9 @@ It's a simple, working project. Keep the code easy to read and explain.
   `{ category, cause, fix, confidence }`.
   400 for a missing log, 401 for a wrong key, 502 if the LLM call fails or its answer is invalid
   twice.
+- `POST /webhooks/github` checks GitHub's signature and accepts failed pull request runs. For now it
+  only logs the repository name, run ID and PR number, in the background.
+  202 when accepted, 200 when ignored, 400 for an invalid payload, 401 for a wrong signature.
 - Update this section when an endpoint changes.
 
 ## Files
@@ -23,6 +26,7 @@ It's a simple, working project. Keep the code easy to read and explain.
 - `src/app.ts`: the Express app and its routes.
 - `src/explain.ts`: the answer schema, the prompt, log trimming and `explainLog()`.
 - `src/llm.ts`: the LLM interface and the OpenAI client.
+- `src/github.ts`: the webhook signature check, payload schema and `handleFailedRun()`.
 - `src/eval.ts`: scores the categories for the logs in `eval/logs/` against `eval/expected.json`.
 - `docs/decisions/`: decision notes. `infra/aws/README.md`: the AWS setup (created by hand).
 
@@ -71,9 +75,10 @@ Before finishing: `npm run lint`, `npm run typecheck`, `npm test`, `npm run buil
 ## Don't break the deploy
 
 - Merging to `main` deploys to production (ECS).
-- The app won't start without `OPENAI_API_KEY`, `OPENAI_MODEL` and `BUILDMEDIC_API_KEY`. A new
-  required variable must be added to the ECS service _before_ merging; also update `.env.example`
-  and `infra/aws/README.md`, and list the AWS steps for me (don't guess them).
+- The app won't start without `OPENAI_API_KEY`, `OPENAI_MODEL`, `BUILDMEDIC_API_KEY` and
+  `GITHUB_WEBHOOK_SECRET`. A new required variable must be added to the ECS service _before_
+  merging; also update `.env.example` and `infra/aws/README.md`, and list the AWS steps for me
+  (don't guess them).
 - Don't change `infra/aws/iam/*.json`, the CI job name `checks`, port 3000 or `dist/server.js`.
 - AWS docs use the placeholders `ACCOUNT_ID` and `XXXXXX`, never real IDs.
 - In workflows, put `${{ }}` in `env:`, never inline in `run:`.
