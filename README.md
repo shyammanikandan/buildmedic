@@ -2,7 +2,7 @@
 
 BuildMedic explains failed CI builds. You send it the log of a failed job, and an LLM answers with the likely cause and a fix.
 
-Planned: GitHub webhooks, PR comments, and runbook lookup.
+Planned: an evaluation script, GitHub webhooks, fetching logs with secret redaction, and PR comments.
 
 ## Run locally
 
@@ -29,7 +29,12 @@ curl -s http://localhost:3000/explain \
 ```
 
 ```json
-{ "explanation": "The test in src/app.test.ts expected 200 but got 500 ...\nFix: ..." }
+{
+  "category": "test_failure",
+  "cause": "The test in src/app.test.ts expected status 200 but received 500.",
+  "fix": "Check why the route returns 500 and fix the error, then run the test again.",
+  "confidence": "medium"
+}
 ```
 
 | Status | Meaning |
@@ -37,7 +42,7 @@ curl -s http://localhost:3000/explain \
 | `400` | Missing or empty `log`, or invalid JSON |
 | `401` | Missing or wrong `x-api-key` |
 | `413` | Body larger than 200 KB |
-| `502` | The LLM call failed |
+| `502` | The LLM call failed or its answer was invalid, twice |
 
 ## Docker
 

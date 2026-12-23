@@ -3,22 +3,25 @@
 BuildMedic explains failed CI builds: `POST /explain` takes a build log and asks an LLM why it failed.
 It's a simple, working project. Keep the code easy to read and explain.
 
-- Built so far: Docker, CI/CD & AWS, LLM basics.
-- Not built yet (don't build early): structured output and tool calling, API design, RAG,
-  security, observability, evaluation.
+- Built so far: Docker, CI/CD & AWS, LLM basics, structured output.
+- Next PRs (don't build early): evaluation script, GitHub webhook, fetching logs with secret
+  redaction, PR comments.
+- Out of scope: RAG, tool calling, a database and a queue.
 
 ## Today
 
 - `GET /health` returns `{ status: "ok", uptime }`.
-- `POST /explain` needs the `x-api-key` header, takes `{ log }` and returns `{ explanation }` (text).
-  400 for a missing log, 401 for a wrong key, 502 if the LLM call fails.
+- `POST /explain` needs the `x-api-key` header, takes `{ log }` and returns
+  `{ category, cause, fix, confidence }`.
+  400 for a missing log, 401 for a wrong key, 502 if the LLM call fails or its answer is invalid
+  twice.
 - Update this section when an endpoint changes.
 
 ## Files
 
 - `src/server.ts`: reads env vars, creates the OpenAI client, starts the server.
 - `src/app.ts`: the Express app and its routes.
-- `src/explain.ts`: the prompt, log trimming and `explainLog()`.
+- `src/explain.ts`: the answer schema, the prompt, log trimming and `explainLog()`.
 - `src/llm.ts`: the LLM interface and the OpenAI client.
 - `docs/decisions/`: decision notes. `infra/aws/README.md`: the AWS setup (created by hand).
 
@@ -28,15 +31,15 @@ It's a simple, working project. Keep the code easy to read and explain.
   patterns, extra layers, custom error classes, generic helpers or clever one-liners.
 - Few files. Don't split code into many small files unless it really helps.
 - Simplest working version first. Extra edge cases only when I ask.
-- Only the current topic. Nothing from later topics, even if it's "better".
+- Only the current PR. Nothing from later PRs, even if it's "better".
 - Use well-known libraries (Express, Zod) rather than hand-written checks.
 - Comments: one line, above a function, only where it helps.
-- Tests (Vitest): easy to read, one behaviour per test, plain names like "returns the cause and fix
+- Tests (Vitest): easy to read, one behaviour per test, plain names like "returns the four fields
   for a valid answer". Only the main cases. Never call real APIs: use a fake.
 - Don't build production extras. List them in the chat instead.
-- Decision notes, only for real choices: `docs/decisions/NNNN-title.md`, about 5-8 lines, with
-  **Decision** (one line), **Why** (one or two lines), **Other option** (one line: what we didn't
-  choose and why).
+- Decision notes, only for real choices: `docs/decisions/NNNN-title.md`, with **Decision**,
+  **Why** and **Other option**, each 2 to 3 short sentences in plain words. Why explains the
+  problem it solves. Other option says what we gave up and why it wasn't chosen.
 
 ## Rules
 

@@ -32,7 +32,7 @@ export function createApp(llm: LLMClient, apiKey: string) {
 
     try {
       const explanation = await explainLog(llm, body.data.log);
-      res.json({ explanation });
+      res.json(explanation);
     } catch {
       console.error("explain: LLM call failed");
       res.status(502).json({ error: "Failed to generate explanation" });
