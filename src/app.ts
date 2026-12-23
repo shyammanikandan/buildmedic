@@ -1,55 +1,49 @@
-import express, { type ErrorRequestHandler, type Express } from "express";
-import { requireApiKey } from "./auth/api-key.js";
-import type { LLMClient } from "./llm/types.js";
-import { createExplainRouter, MAX_LOG_BYTES } from "./routes/explain.js";
+import express, { type NextFunction, type Request, type Response } from "express";
+import { z } from "zod";
+import { explainLog } from "./explain.js";
+import type { LLMClient } from "./llm.js";
 
-export interface AppDependencies {
-  llmClient: LLMClient;
-  /** Expected value of the x-api-key header for protected routes. */
-  apiKey: string;
-}
+const explainBodySchema = z.object({
+  log: z.string().trim().min(1),
+});
 
-/** Turns body-parser and unexpected errors into short JSON responses (no stack traces, no request data). */
-const jsonErrorHandler: ErrorRequestHandler = (error, _req, res, next) => {
-  if (res.headersSent) {
-    next(error);
-    return;
-  }
-  let type: unknown;
-  if (typeof error === "object" && error !== null && "type" in error) {
-    type = error.type;
-  }
-  if (type === "entity.too.large") {
-    res.status(413).json({ error: "Payload too large" });
-    return;
-  }
-  if (type === "entity.parse.failed") {
-    res.status(400).json({ error: "Invalid JSON body" });
-    return;
-  }
-  console.error(`Unhandled error (${error instanceof Error ? error.name : typeof error})`);
-  res.status(500).json({ error: "Internal server error" });
-};
-
-/**
- * Builds the Express app with GET /health and POST /explain. On /explain the API key is checked
- * before the body is parsed, so unauthenticated callers can't make us parse large bodies.
- */
-export function createApp({ llmClient, apiKey }: AppDependencies): Express {
+// Builds the Express app with GET /health and POST /explain.
+export function createApp(llm: LLMClient, apiKey: string) {
   const app = express();
 
-  app.get("/health", (_req, res) => {
-    res.status(200).json({ status: "ok", uptime: process.uptime() });
+  app.get("/health", (req, res) => {
+    res.json({ status: "ok", uptime: process.uptime() });
   });
 
-  app.use(
-    "/explain",
-    requireApiKey(apiKey),
-    express.json({ limit: MAX_LOG_BYTES }),
-    createExplainRouter(llmClient),
-  );
+  app.post("/explain", (req, res, next) => {
+    if (req.get("x-api-key") !== apiKey) {
+      res.status(401).json({ error: "Unauthorized" });
+      return;
+    }
+    next();
+  });
 
-  app.use(jsonErrorHandler);
+  app.post("/explain", express.json({ limit: "200kb" }), async (req, res) => {
+    const body = explainBodySchema.safeParse(req.body);
+    if (!body.success) {
+      res.status(400).json({ error: "Invalid request body" });
+      return;
+    }
+
+    try {
+      const explanation = await explainLog(llm, body.data.log);
+      res.json({ explanation });
+    } catch {
+      console.error("explain: LLM call failed");
+      res.status(502).json({ error: "Failed to generate explanation" });
+    }
+  });
+
+  // Replaces Express's default error handler, which logs part of the request body.
+  app.use((error: { status?: number }, req: Request, res: Response, next: NextFunction) => {
+    if (res.headersSent) return next(error);
+    res.status(error.status ?? 500).json({ error: "Request failed" });
+  });
 
   return app;
 }

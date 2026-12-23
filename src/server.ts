@@ -1,55 +1,29 @@
-/**
- * Entry point. Fails fast on missing or invalid configuration, before accepting any traffic,
- * reporting all problems together by variable name only. Listen errors (e.g. port in use) are
- * rethrown so the process crashes visibly.
- */
+import { z } from "zod";
 import { createApp } from "./app.js";
-import { loadServerConfig, type ServerConfig } from "./config/server-config.js";
-import { createOpenAIClient } from "./llm/openai-client.js";
+import { createOpenAIClient } from "./llm.js";
 
-const SHUTDOWN_TIMEOUT_MS = 10_000;
+const configSchema = z.object({
+  OPENAI_API_KEY: z.string().min(1),
+  OPENAI_MODEL: z.string().min(1),
+  BUILDMEDIC_API_KEY: z.string().min(1),
+});
 
+const config = configSchema.parse(process.env);
 const port = Number(process.env.PORT) || 3000;
 
-let config: ServerConfig;
-try {
-  config = loadServerConfig(process.env);
-} catch (error) {
-  console.error(error instanceof Error ? error.message : "Invalid configuration");
-  process.exit(1);
-}
+const llm = createOpenAIClient(config.OPENAI_API_KEY, config.OPENAI_MODEL);
+const app = createApp(llm, config.BUILDMEDIC_API_KEY);
 
-const llmClient = createOpenAIClient(config.openAI);
-
-const server = createApp({ llmClient, apiKey: config.apiKey }).listen(port, (error) => {
+const server = app.listen(port, (error) => {
   if (error) throw error;
   console.log(`BuildMedic listening on port ${port}`);
 });
 
-let shuttingDown = false;
-
-/**
- * Graceful shutdown: stops accepting new connections and exits once in-flight requests have
- * finished, or forces an exit if they don't finish within SHUTDOWN_TIMEOUT_MS.
- */
-function shutdown(signal: NodeJS.Signals): void {
-  if (shuttingDown) return;
-  shuttingDown = true;
-  console.log(`${signal} received, shutdown started`);
-
-  setTimeout(() => {
-    console.error(`Shutdown did not finish within ${SHUTDOWN_TIMEOUT_MS / 1000}s, forcing exit`);
-    process.exit(1);
-  }, SHUTDOWN_TIMEOUT_MS).unref();
-
-  server.close((error) => {
-    if (error) {
-      console.error("Error during shutdown", error);
-      process.exit(1);
-    }
-    console.log("Shutdown complete");
-    process.exit(0);
-  });
+// Lets in-flight requests finish, then exits. Forces an exit after 10 seconds.
+function shutdown() {
+  console.log("Shutting down");
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(1), 10_000).unref();
 }
 
 process.on("SIGTERM", shutdown);

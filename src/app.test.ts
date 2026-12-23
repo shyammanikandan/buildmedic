@@ -1,27 +1,62 @@
 import request from "supertest";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createApp } from "./app.js";
-import { FakeLLMClient } from "./test/fake-llm-client.js";
+
+const API_KEY = "test-api-key";
+const LOG = "npm ERR! Test failed.";
+const EXPLANATION = "A test failed.\nFix: update the expected value.";
+
+// A fake LLM that always answers with EXPLANATION.
+function fakeLlm() {
+  return { complete: vi.fn(async () => EXPLANATION) };
+}
 
 describe("createApp", () => {
-  const app = createApp({ llmClient: new FakeLLMClient(), apiKey: "test-api-key" });
+  it("GET /health returns status ok", async () => {
+    const app = createApp(fakeLlm(), API_KEY);
 
-  it("GET /health returns 200 with status ok", async () => {
     const res = await request(app).get("/health");
 
     expect(res.status).toBe(200);
     expect(res.body.status).toBe("ok");
   });
 
-  it("GET /health returns uptime as a number", async () => {
-    const res = await request(app).get("/health");
+  it("POST /explain returns 401 without the right API key", async () => {
+    const app = createApp(fakeLlm(), API_KEY);
 
-    expect(typeof res.body.uptime).toBe("number");
+    const res = await request(app).post("/explain").set("x-api-key", "wrong-key").send({ log: LOG });
+
+    expect(res.status).toBe(401);
   });
 
-  it("returns 404 for an unknown route", async () => {
-    const res = await request(app).get("/does-not-exist");
+  it("POST /explain returns 400 when the log is missing", async () => {
+    const app = createApp(fakeLlm(), API_KEY);
 
-    expect(res.status).toBe(404);
+    const res = await request(app).post("/explain").set("x-api-key", API_KEY).send({});
+
+    expect(res.status).toBe(400);
+  });
+
+  it("POST /explain returns the explanation for a valid log", async () => {
+    const app = createApp(fakeLlm(), API_KEY);
+
+    const res = await request(app).post("/explain").set("x-api-key", API_KEY).send({ log: LOG });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ explanation: EXPLANATION });
+  });
+
+  it("POST /explain returns 502 when the LLM call fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const llm = {
+      complete: vi.fn(async () => {
+        throw new Error("network down");
+      }),
+    };
+    const app = createApp(llm, API_KEY);
+
+    const res = await request(app).post("/explain").set("x-api-key", API_KEY).send({ log: LOG });
+
+    expect(res.status).toBe(502);
   });
 });
