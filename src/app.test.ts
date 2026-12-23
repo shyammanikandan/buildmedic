@@ -18,6 +18,11 @@ function fakeLlm() {
   return { complete: vi.fn(async () => JSON.stringify(EXPLANATION)) };
 }
 
+// A fake GitHub client that always finds one failed job.
+function fakeGitHub() {
+  return { getFailedJob: vi.fn(async () => ({ name: "checks", log: LOG, failedJobs: 1 })) };
+}
+
 // Sends a signed workflow_run webhook, as GitHub does.
 async function sendWebhook(app: ReturnType<typeof createApp>, conclusion: string, pullRequests: { number: number }[]) {
   const body = JSON.stringify({
@@ -41,7 +46,7 @@ afterEach(() => {
 
 describe("createApp", () => {
   it("GET /health returns status ok", async () => {
-    const app = createApp(fakeLlm(), API_KEY, WEBHOOK_SECRET);
+    const app = createApp(fakeLlm(), fakeGitHub(), API_KEY, WEBHOOK_SECRET);
 
     const res = await request(app).get("/health");
 
@@ -50,7 +55,7 @@ describe("createApp", () => {
   });
 
   it("POST /explain returns 401 without the right API key", async () => {
-    const app = createApp(fakeLlm(), API_KEY, WEBHOOK_SECRET);
+    const app = createApp(fakeLlm(), fakeGitHub(), API_KEY, WEBHOOK_SECRET);
 
     const res = await request(app).post("/explain").set("x-api-key", "wrong-key").send({ log: LOG });
 
@@ -58,7 +63,7 @@ describe("createApp", () => {
   });
 
   it("POST /explain returns 400 when the log is missing", async () => {
-    const app = createApp(fakeLlm(), API_KEY, WEBHOOK_SECRET);
+    const app = createApp(fakeLlm(), fakeGitHub(), API_KEY, WEBHOOK_SECRET);
 
     const res = await request(app).post("/explain").set("x-api-key", API_KEY).send({});
 
@@ -66,7 +71,7 @@ describe("createApp", () => {
   });
 
   it("POST /explain returns the four fields for a valid answer", async () => {
-    const app = createApp(fakeLlm(), API_KEY, WEBHOOK_SECRET);
+    const app = createApp(fakeLlm(), fakeGitHub(), API_KEY, WEBHOOK_SECRET);
 
     const res = await request(app).post("/explain").set("x-api-key", API_KEY).send({ log: LOG });
 
@@ -81,7 +86,7 @@ describe("createApp", () => {
         throw new Error("network down");
       }),
     };
-    const app = createApp(llm, API_KEY, WEBHOOK_SECRET);
+    const app = createApp(llm, fakeGitHub(), API_KEY, WEBHOOK_SECRET);
 
     const res = await request(app).post("/explain").set("x-api-key", API_KEY).send({ log: LOG });
 
@@ -91,7 +96,7 @@ describe("createApp", () => {
   it("POST /explain returns 502 when both answers are invalid", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const llm = { complete: vi.fn(async () => "not JSON") };
-    const app = createApp(llm, API_KEY, WEBHOOK_SECRET);
+    const app = createApp(llm, fakeGitHub(), API_KEY, WEBHOOK_SECRET);
 
     const res = await request(app).post("/explain").set("x-api-key", API_KEY).send({ log: LOG });
 
@@ -99,7 +104,7 @@ describe("createApp", () => {
   });
 
   it("POST /webhooks/github returns 401 for a wrong signature", async () => {
-    const app = createApp(fakeLlm(), API_KEY, WEBHOOK_SECRET);
+    const app = createApp(fakeLlm(), fakeGitHub(), API_KEY, WEBHOOK_SECRET);
 
     const res = await request(app)
       .post("/webhooks/github")
@@ -111,7 +116,7 @@ describe("createApp", () => {
   });
 
   it("POST /webhooks/github returns 200 and ignores a successful run", async () => {
-    const app = createApp(fakeLlm(), API_KEY, WEBHOOK_SECRET);
+    const app = createApp(fakeLlm(), fakeGitHub(), API_KEY, WEBHOOK_SECRET);
 
     const res = await sendWebhook(app, "success", [{ number: 7 }]);
 
@@ -119,7 +124,7 @@ describe("createApp", () => {
   });
 
   it("POST /webhooks/github returns 200 and ignores a failed run without a pull request", async () => {
-    const app = createApp(fakeLlm(), API_KEY, WEBHOOK_SECRET);
+    const app = createApp(fakeLlm(), fakeGitHub(), API_KEY, WEBHOOK_SECRET);
 
     const res = await sendWebhook(app, "failure", []);
 
@@ -128,7 +133,7 @@ describe("createApp", () => {
 
   it("POST /webhooks/github returns 202 for a failed run on a pull request", async () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
-    const app = createApp(fakeLlm(), API_KEY, WEBHOOK_SECRET);
+    const app = createApp(fakeLlm(), fakeGitHub(), API_KEY, WEBHOOK_SECRET);
 
     const res = await sendWebhook(app, "failure", [{ number: 7 }]);
 
@@ -136,14 +141,30 @@ describe("createApp", () => {
   });
 
   it("POST /webhooks/github handles the same delivery only once", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
-    const app = createApp(fakeLlm(), API_KEY, WEBHOOK_SECRET);
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    const github = fakeGitHub();
+    const app = createApp(fakeLlm(), github, API_KEY, WEBHOOK_SECRET);
 
     const first = await sendWebhook(app, "failure", [{ number: 7 }]);
     const second = await sendWebhook(app, "failure", [{ number: 7 }]);
 
     expect(first.status).toBe(202);
     expect(second.status).toBe(200);
-    expect(log).toHaveBeenCalledTimes(1);
+    expect(github.getFailedJob).toHaveBeenCalledTimes(1);
+  });
+
+  it("POST /webhooks/github tries a delivery again after handling it failed", async () => {
+    vi.spyOn(console, "log").mockImplementation(() => {});
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const github = fakeGitHub();
+    github.getFailedJob.mockRejectedValueOnce(new Error("GitHub is down"));
+    const app = createApp(fakeLlm(), github, API_KEY, WEBHOOK_SECRET);
+
+    const first = await sendWebhook(app, "failure", [{ number: 7 }]);
+    const second = await sendWebhook(app, "failure", [{ number: 7 }]);
+
+    expect(first.status).toBe(202);
+    expect(second.status).toBe(202);
+    expect(github.getFailedJob).toHaveBeenCalledTimes(2);
   });
 });

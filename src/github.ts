@@ -1,5 +1,8 @@
+import { Octokit } from "@octokit/rest";
 import { verify } from "@octokit/webhooks-methods";
 import { z } from "zod";
+import { explainLog } from "./explain.js";
+import type { LLMClient } from "./llm.js";
 
 const workflowRunSchema = z.object({
   action: z.string(),
@@ -33,8 +36,48 @@ export function isFailedPullRequestRun(event: WorkflowRunEvent) {
   return event.action === "completed" && run.conclusion === "failure" && run.pull_requests.length > 0;
 }
 
-// Runs in the background, after GitHub got its reply.
-export async function handleFailedRun(event: WorkflowRunEvent) {
+export interface FailedJob {
+  name: string;
+  log: string;
+  failedJobs: number;
+}
+
+export interface GitHubClient {
+  getFailedJob(repository: string, runId: number): Promise<FailedJob | undefined>;
+}
+
+// Creates a GitHubClient that calls the GitHub REST API.
+export function createGitHubClient(token: string): GitHubClient {
+  const octokit = new Octokit({ auth: token });
+
+  return {
+    async getFailedJob(repository, runId) {
+      const [owner = "", repo = ""] = repository.split("/");
+
+      const jobs = await octokit.rest.actions.listJobsForWorkflowRun({ owner, repo, run_id: runId, per_page: 100 });
+      const failed = jobs.data.jobs.filter((job) => job.conclusion === "failure");
+      const first = failed[0];
+      if (!first) return undefined;
+
+      const response = await octokit.rest.actions.downloadJobLogsForWorkflowRun({ owner, repo, job_id: first.id });
+      const log: unknown = response.data;
+      if (typeof log !== "string" || !log) throw new Error("GitHub returned no log");
+
+      return { name: first.name, log, failedJobs: failed.length };
+    },
+  };
+}
+
+// Runs in the background, after GitHub got its reply. Throws if any step fails.
+export async function handleFailedRun(github: GitHubClient, llm: LLMClient, event: WorkflowRunEvent) {
+  const repository = event.repository.full_name;
   const run = event.workflow_run;
-  console.log(`webhook: ${event.repository.full_name} run ${run.id} failed on PR #${run.pull_requests[0]?.number}`);
+
+  const job = await github.getFailedJob(repository, run.id);
+  if (!job) throw new Error("No failed job found");
+
+  const { category, confidence } = await explainLog(llm, job.log);
+  console.log(
+    `webhook: ${repository} run ${run.id} PR #${run.pull_requests[0]?.number}: category ${category}, confidence ${confidence}`,
+  );
 }
