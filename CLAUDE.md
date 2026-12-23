@@ -1,11 +1,12 @@
 # CLAUDE.md
 
-BuildMedic explains failed CI builds: `POST /explain` takes a build log and asks an LLM why it failed.
+BuildMedic explains failed CI builds. When a pull request's build fails, it asks an LLM why and posts
+the cause and a fix as a comment. `POST /explain` does the same for a log sent by hand.
 It's a simple, working project. Keep the code easy to read and explain.
 
 - Built so far: Docker, CI/CD & AWS, LLM basics, structured output, evaluation script,
-  GitHub webhook, fetching logs with secret redaction.
-- Next PRs (don't build early): PR comments.
+  GitHub webhook, fetching logs with secret redaction, PR comments.
+- The planned work is done. New features need my approval.
 - Out of scope: RAG, tool calling, a database and a queue.
 
 ## Today
@@ -16,8 +17,9 @@ It's a simple, working project. Keep the code easy to read and explain.
   400 for a missing log, 401 for a wrong key, 502 if the LLM call fails or its answer is invalid
   twice.
 - `POST /webhooks/github` checks GitHub's signature and accepts failed pull request runs. In the
-  background it downloads the first failed job's log and explains it. For now it only logs the
-  repository name, run ID, PR number, category and confidence, never the cause or the fix.
+  background it downloads the first failed job's log, explains it and posts a new comment on the
+  pull request. The server log gets only the repository name, run ID, PR number, category and
+  confidence, never the cause or the fix.
   202 when accepted, 200 when ignored, 400 for an invalid payload, 401 for a wrong signature.
 - Update this section when an endpoint changes.
 
@@ -28,8 +30,8 @@ It's a simple, working project. Keep the code easy to read and explain.
 - `src/explain.ts`: the answer schema, the prompt, secret redaction, log trimming and
   `explainLog()`.
 - `src/llm.ts`: the LLM interface and the OpenAI client.
-- `src/github.ts`: the webhook signature check, payload schema, GitHub client and
-  `handleFailedRun()`.
+- `src/github.ts`: the webhook signature check, payload schema, GitHub client,
+  `buildComment()` and `handleFailedRun()`.
 - `src/eval.ts`: scores the categories for the logs in `eval/logs/` against `eval/expected.json`.
 - `docs/decisions/`: decision notes. `infra/aws/README.md`: the AWS setup (created by hand).
 
@@ -39,7 +41,7 @@ It's a simple, working project. Keep the code easy to read and explain.
   patterns, extra layers, custom error classes, generic helpers or clever one-liners.
 - Few files. Don't split code into many small files unless it really helps.
 - Simplest working version first. Extra edge cases only when I ask.
-- Only the current PR. Nothing from later PRs, even if it's "better".
+- Only what the current PR asks for, even if more would be "better".
 - Use well-known libraries (Express, Zod) rather than hand-written checks.
 - Comments: one line, above a function, only where it helps.
 - Tests (Vitest): easy to read, one behaviour per test, plain names like "returns the four fields

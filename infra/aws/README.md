@@ -37,7 +37,7 @@ The trust policy's subject uses GitHub's numeric IDs: `repo:<owner>@<ownerId>/<r
 
 `GITHUB_WEBHOOK_SECRET` checks the signature of GitHub webhooks. It must match the secret set on the GitHub webhook.
 
-`GITHUB_TOKEN` reads the logs of failed jobs. It's a fine-grained personal access token limited to `buildmedic-playground`, the test repository whose builds fail (not this repository), with **Actions: Read-only**. It expires after 90 days: before then, create a new one, update the secret and start a new deployment.
+`GITHUB_TOKEN` reads the logs of failed jobs and posts pull request comments. It's a fine-grained personal access token limited to `buildmedic-playground`, the test repository whose builds fail (not this repository), with **Actions: Read-only** and **Pull requests: Read and write**. It expires after 90 days: before then, create a new one, update the secret and start a new deployment.
 
 The app won't start without `OPENAI_API_KEY`, `OPENAI_MODEL`, `BUILDMEDIC_API_KEY`, `GITHUB_WEBHOOK_SECRET` and `GITHUB_TOKEN`, and the deploy then rolls back. Add new variables to the service **before** merging code that needs them. ECS reads secrets only when a task starts, so start a new deployment after changing a secret.
 

@@ -1,7 +1,7 @@
 import { Octokit } from "@octokit/rest";
 import { verify } from "@octokit/webhooks-methods";
 import { z } from "zod";
-import { explainLog } from "./explain.js";
+import { type Explanation, explainLog } from "./explain.js";
 import type { LLMClient } from "./llm.js";
 
 const workflowRunSchema = z.object({
@@ -44,6 +44,7 @@ export interface FailedJob {
 
 export interface GitHubClient {
   getFailedJob(repository: string, runId: number): Promise<FailedJob | undefined>;
+  postComment(repository: string, prNumber: number, body: string): Promise<void>;
 }
 
 // Creates a GitHubClient that calls the GitHub REST API.
@@ -65,19 +66,53 @@ export function createGitHubClient(token: string): GitHubClient {
 
       return { name: first.name, log, failedJobs: failed.length };
     },
+
+    async postComment(repository, prNumber, body) {
+      const [owner = "", repo = ""] = repository.split("/");
+      await octokit.rest.issues.createComment({ owner, repo, issue_number: prNumber, body });
+    },
   };
+}
+
+// Adds a zero-width space after every @, so the text can't notify people.
+function stopMentions(text: string) {
+  return text.replaceAll("@", "@\u200b");
+}
+
+// Builds the Markdown comment for the pull request.
+export function buildComment(repository: string, runId: number, job: FailedJob, explanation: Explanation) {
+  const { category, cause, fix, confidence } = explanation;
+
+  const parts = [
+    "### BuildMedic: build failed",
+    `**Job:** ${stopMentions(job.name)}\n**Category:** ${category} · **Confidence:** ${confidence}`,
+  ];
+  if (job.failedJobs > 1) parts.push(`${job.failedJobs} jobs failed. This explains the first one.`);
+  if (confidence === "low") parts.push("I'm not sure about this one.");
+  parts.push(
+    `**Cause:** ${stopMentions(cause)}`,
+    `**Fix:** ${stopMentions(fix)}`,
+    `[View the failed run](https://github.com/${repository}/actions/runs/${runId})`,
+    "*Written by AI, so check it before you act.*",
+  );
+
+  return parts.join("\n\n");
 }
 
 // Runs in the background, after GitHub got its reply. Throws if any step fails.
 export async function handleFailedRun(github: GitHubClient, llm: LLMClient, event: WorkflowRunEvent) {
   const repository = event.repository.full_name;
   const run = event.workflow_run;
+  const pullRequest = run.pull_requests[0];
+  if (!pullRequest) throw new Error("No pull request found");
 
   const job = await github.getFailedJob(repository, run.id);
   if (!job) throw new Error("No failed job found");
 
-  const { category, confidence } = await explainLog(llm, job.log);
+  const explanation = await explainLog(llm, job.log);
   console.log(
-    `webhook: ${repository} run ${run.id} PR #${run.pull_requests[0]?.number}: category ${category}, confidence ${confidence}`,
+    `webhook: ${repository} run ${run.id} PR #${pullRequest.number}: category ${explanation.category}, confidence ${explanation.confidence}`,
   );
+
+  await github.postComment(repository, pullRequest.number, buildComment(repository, run.id, job, explanation));
 }

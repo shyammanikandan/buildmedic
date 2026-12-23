@@ -20,7 +20,10 @@ function fakeLlm() {
 
 // A fake GitHub client that always finds one failed job.
 function fakeGitHub() {
-  return { getFailedJob: vi.fn(async () => ({ name: "checks", log: LOG, failedJobs: 1 })) };
+  return {
+    getFailedJob: vi.fn(async () => ({ name: "checks", log: LOG, failedJobs: 1 })),
+    postComment: vi.fn(async () => {}),
+  };
 }
 
 // Sends a signed workflow_run webhook, as GitHub does.
