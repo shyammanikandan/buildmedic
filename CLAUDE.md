@@ -3,9 +3,9 @@
 BuildMedic explains failed CI builds: `POST /explain` takes a build log and asks an LLM why it failed.
 It's a simple, working project. Keep the code easy to read and explain.
 
-- Built so far: Docker, CI/CD & AWS, LLM basics, structured output.
-- Next PRs (don't build early): evaluation script, GitHub webhook, fetching logs with secret
-  redaction, PR comments.
+- Built so far: Docker, CI/CD & AWS, LLM basics, structured output, evaluation script.
+- Next PRs (don't build early): GitHub webhook, fetching logs with secret redaction, PR
+  comments.
 - Out of scope: RAG, tool calling, a database and a queue.
 
 ## Today
@@ -23,6 +23,7 @@ It's a simple, working project. Keep the code easy to read and explain.
 - `src/app.ts`: the Express app and its routes.
 - `src/explain.ts`: the answer schema, the prompt, log trimming and `explainLog()`.
 - `src/llm.ts`: the LLM interface and the OpenAI client.
+- `src/eval.ts`: scores the categories for the logs in `eval/logs/` against `eval/expected.json`.
 - `docs/decisions/`: decision notes. `infra/aws/README.md`: the AWS setup (created by hand).
 
 ## How to write code
@@ -58,6 +59,7 @@ npm run dev        # loads .env (copy .env.example), port 3000
 npm run lint
 npm run typecheck
 npm test
+npm run eval       # calls the paid OpenAI API with .env, never in CI
 npm run build      # to dist/, tests excluded
 npm start          # node dist/server.js
 docker build -t buildmedic:dev .

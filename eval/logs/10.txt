@@ -1,0 +1,36 @@
+2026-12-20T14:42:59.3610000Z ##[group]Run actions/checkout@v7
+2026-12-20T14:42:59.5230000Z with:
+2026-12-20T14:43:00.0870000Z   repository: example-org/image-resizer
+2026-12-20T14:43:00.6510000Z   fetch-depth: 1
+2026-12-20T14:43:00.7880000Z ##[endgroup]
+2026-12-20T14:43:00.8120000Z Syncing repository: example-org/image-resizer
+2026-12-20T14:43:00.8290000Z HEAD is now at f19c0ad Support resizing animated images
+2026-12-20T14:43:01.6500000Z ##[group]Run rustup show active-toolchain
+2026-12-20T14:43:02.3960000Z rustup show active-toolchain
+2026-12-20T14:43:03.0640000Z shell: /usr/bin/bash -e {0}
+2026-12-20T14:43:03.1720000Z ##[endgroup]
+2026-12-20T14:43:03.7140000Z stable-x86_64-unknown-linux-gnu (default)
+2026-12-20T14:43:04.4840000Z ##[group]Run cargo build --release --locked
+2026-12-20T14:43:04.6290000Z cargo build --release --locked
+2026-12-20T14:43:05.0760000Z shell: /usr/bin/bash -e {0}
+2026-12-20T14:43:05.9710000Z ##[endgroup]
+2026-12-20T14:43:06.1730000Z     Updating crates.io index
+2026-12-20T14:43:07.0210000Z  Downloading crates ...
+2026-12-20T14:43:07.9180000Z   Downloaded bytes v1.9.0
+2026-12-20T14:43:08.1370000Z   Downloaded anyhow v1.0.95
+2026-12-20T14:43:08.1680000Z    Compiling bytes v1.9.0
+2026-12-20T14:43:08.4280000Z    Compiling anyhow v1.0.95
+2026-12-20T14:43:08.6480000Z    Compiling image-resizer v0.6.0 (/home/runner/work/image-resizer/image-resizer)
+2026-12-20T14:43:08.9500000Z error[E0382]: borrow of moved value: `frames`
+2026-12-20T14:43:09.4660000Z   --> src/animate.rs:58:20
+2026-12-20T14:43:09.7150000Z    |
+2026-12-20T14:43:10.5000000Z 51 |     let frames = decode_frames(input)?;
+2026-12-20T14:43:11.1030000Z    |         ------ move occurs because `frames` has type `Vec<Frame>`, which does not implement the `Copy` trait
+2026-12-20T14:43:11.4390000Z 54 |     let resized = resize_all(frames, width);
+2026-12-20T14:43:11.7070000Z    |                              ------ value moved here
+2026-12-20T14:43:12.2670000Z 58 |     info.count = frames.len();
+2026-12-20T14:43:12.6990000Z    |                  ^^^^^^ value borrowed here after move
+2026-12-20T14:43:13.5560000Z
+2026-12-20T14:43:13.6930000Z For more information about this error, try `rustc --explain E0382`.
+2026-12-20T14:43:13.7580000Z error: could not compile `image-resizer` (bin "image-resizer") due to 1 previous error
+2026-12-20T14:43:14.5180000Z ##[error]Process completed with exit code 101.

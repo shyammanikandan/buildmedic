@@ -1,0 +1,27 @@
+2026-12-08T13:47:51.2350000Z ##[group]Run actions/checkout@v7
+2026-12-08T13:47:51.4420000Z with:
+2026-12-08T13:47:51.9750000Z   repository: example-org/status-page
+2026-12-08T13:47:52.4820000Z   fetch-depth: 1
+2026-12-08T13:47:52.8490000Z ##[endgroup]
+2026-12-08T13:47:53.6000000Z Syncing repository: example-org/status-page
+2026-12-08T13:47:53.6320000Z HEAD is now at 30fe7b6 Add incident history view
+2026-12-08T13:47:53.6630000Z ##[group]Run npm ci
+2026-12-08T13:47:54.4750000Z npm ci
+2026-12-08T13:47:54.7640000Z shell: /usr/bin/bash -e {0}
+2026-12-08T13:47:55.2500000Z ##[endgroup]
+2026-12-08T13:47:55.5180000Z npm error code EUSAGE
+2026-12-08T13:47:55.7190000Z npm error
+2026-12-08T13:47:56.4310000Z npm error `npm ci` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with `npm install` before continuing.
+2026-12-08T13:47:57.0530000Z npm error
+2026-12-08T13:47:57.4080000Z npm error Missing: chart-lines@2.6.1 from lock file
+2026-12-08T13:47:57.8680000Z npm error Missing: color-scale@1.0.4 from lock file
+2026-12-08T13:47:58.6980000Z npm error Invalid: lock file's date-tools@3.2.0 does not satisfy date-tools@4.0.0
+2026-12-08T13:47:59.4410000Z npm error
+2026-12-08T13:47:59.8010000Z npm error Clean install a project
+2026-12-08T13:48:00.1770000Z npm error
+2026-12-08T13:48:00.2620000Z npm error Usage:
+2026-12-08T13:48:00.4900000Z npm error npm ci
+2026-12-08T13:48:00.5970000Z npm error
+2026-12-08T13:48:00.8320000Z npm error Run "npm help ci" for more info
+2026-12-08T13:48:01.3160000Z npm error A complete log of this run can be found in: /home/runner/.npm/_logs/debug-0.txt
+2026-12-08T13:48:01.5200000Z ##[error]Process completed with exit code 1.

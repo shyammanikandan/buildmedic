@@ -1,0 +1,41 @@
+2026-12-12T17:56:24.2390000Z ##[group]Run actions/checkout@v7
+2026-12-12T17:56:24.3960000Z with:
+2026-12-12T17:56:24.4830000Z   repository: example-org/media-worker
+2026-12-12T17:56:24.6660000Z   fetch-depth: 1
+2026-12-12T17:56:24.8230000Z ##[endgroup]
+2026-12-12T17:56:25.0630000Z Syncing repository: example-org/media-worker
+2026-12-12T17:56:25.7400000Z HEAD is now at e8f6a30 Bundle offline models in the image
+2026-12-12T17:56:25.9810000Z ##[group]Run df -h /
+2026-12-12T17:56:25.9960000Z df -h /
+2026-12-12T17:56:26.4950000Z shell: /usr/bin/bash -e {0}
+2026-12-12T17:56:27.3490000Z ##[endgroup]
+2026-12-12T17:56:27.9550000Z Filesystem      Size  Used Avail Use% Mounted on
+2026-12-12T17:56:28.1440000Z /dev/root        72G   61G   11G  85% /
+2026-12-12T17:56:28.4160000Z ##[group]Run docker build -t media-worker:ci .
+2026-12-12T17:56:28.7070000Z docker build -t media-worker:ci .
+2026-12-12T17:56:28.7140000Z shell: /usr/bin/bash -e {0}
+2026-12-12T17:56:28.8660000Z ##[endgroup]
+2026-12-12T17:56:29.2980000Z #1 [internal] load build definition from Dockerfile
+2026-12-12T17:56:29.8480000Z #1 DONE 0.0s
+2026-12-12T17:56:30.2290000Z #2 [internal] load metadata for docker.io/library/python:3.12-slim
+2026-12-12T17:56:30.8560000Z #2 DONE 0.8s
+2026-12-12T17:56:31.4380000Z #5 [2/6] WORKDIR /app
+2026-12-12T17:56:31.7670000Z #5 DONE 0.1s
+2026-12-12T17:56:31.8980000Z #6 [3/6] COPY requirements.txt ./
+2026-12-12T17:56:32.6080000Z #6 DONE 0.0s
+2026-12-12T17:56:33.4900000Z #7 [4/6] RUN pip install --no-cache-dir -r requirements.txt
+2026-12-12T17:56:34.0200000Z #7 41.20 Successfully installed 37 packages
+2026-12-12T17:56:34.6550000Z #7 DONE 43.6s
+2026-12-12T17:56:35.3280000Z #8 [5/6] COPY models/ ./models/
+2026-12-12T17:56:36.0230000Z #8 DONE 58.3s
+2026-12-12T17:56:36.7830000Z #9 [6/6] COPY src/ ./src/
+2026-12-12T17:56:36.8410000Z #9 DONE 0.1s
+2026-12-12T17:56:37.3110000Z #10 exporting to image
+2026-12-12T17:56:38.2050000Z #10 exporting layers 71.9s done
+2026-12-12T17:56:39.0060000Z #10 ERROR: failed to copy files: write /var/lib/docker/overlay2/tmp/layer.tar: no space left on device
+2026-12-12T17:56:39.9040000Z ------
+2026-12-12T17:56:40.6030000Z  > exporting to image:
+2026-12-12T17:56:41.4230000Z ------
+2026-12-12T17:56:41.9980000Z ERROR: failed to solve: failed to copy files: write /var/lib/docker/overlay2/tmp/layer.tar: no space left on device
+2026-12-12T17:56:42.4020000Z ##[warning]You are running out of disk space. The runner will stop working when the machine runs out of disk space. Free space left: 0 MB
+2026-12-12T17:56:42.8120000Z ##[error]Process completed with exit code 1.

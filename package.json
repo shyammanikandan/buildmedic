@@ -11,6 +11,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "test": "vitest run",
+    "eval": "tsx --env-file=.env src/eval.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint ."
   },

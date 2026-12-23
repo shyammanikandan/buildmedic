@@ -1,0 +1,35 @@
+2026-12-06T15:01:13.5430000Z ##[group]Run actions/checkout@v7
+2026-12-06T15:01:13.9160000Z with:
+2026-12-06T15:01:14.0690000Z   repository: example-org/billing-jobs
+2026-12-06T15:01:14.7780000Z   fetch-depth: 1
+2026-12-06T15:01:15.3370000Z ##[endgroup]
+2026-12-06T15:01:15.3670000Z Syncing repository: example-org/billing-jobs
+2026-12-06T15:01:16.1460000Z HEAD is now at c44f019 Read invoice templates from the package registry
+2026-12-06T15:01:16.6890000Z ##[group]Run actions/setup-java@v5
+2026-12-06T15:01:16.9970000Z with:
+2026-12-06T15:01:17.6580000Z   distribution: temurin
+2026-12-06T15:01:18.5450000Z   java-version: 21
+2026-12-06T15:01:18.6410000Z ##[endgroup]
+2026-12-06T15:01:19.3560000Z Resolved Java 21.0.5+11 from tool-cache
+2026-12-06T15:01:20.2240000Z ##[group]Run ./mvnw -B package
+2026-12-06T15:01:20.4940000Z ./mvnw -B package
+2026-12-06T15:01:21.0270000Z shell: /usr/bin/bash -e {0}
+2026-12-06T15:01:21.4050000Z ##[endgroup]
+2026-12-06T15:01:21.5790000Z [INFO] Scanning for projects...
+2026-12-06T15:01:21.9460000Z [INFO] ----------------------< com.example:billing-jobs >----------------------
+2026-12-06T15:01:22.7390000Z [INFO] Building billing-jobs 1.12.0
+2026-12-06T15:01:22.9700000Z [INFO] --------------------------------[ jar ]---------------------------------
+2026-12-06T15:01:23.5180000Z [INFO] Downloading from internal: https://packages.example.com/maven/com/example/invoice-templates/2.0.1/invoice-templates-2.0.1.pom
+2026-12-06T15:03:34.0750000Z [WARNING] Connect to packages.example.com:443 [packages.example.com/192.0.2.15] failed: Connection timed out
+2026-12-06T15:03:34.8750000Z [INFO] Retrying request to {s}->https://packages.example.com:443
+2026-12-06T15:05:45.3920000Z [WARNING] Connect to packages.example.com:443 [packages.example.com/192.0.2.15] failed: Connection timed out
+2026-12-06T15:05:45.7320000Z [INFO] Retrying request to {s}->https://packages.example.com:443
+2026-12-06T15:07:56.3860000Z [WARNING] Connect to packages.example.com:443 [packages.example.com/192.0.2.15] failed: Connection timed out
+2026-12-06T15:07:56.6170000Z [INFO] ------------------------------------------------------------------------
+2026-12-06T15:07:57.2470000Z [INFO] BUILD FAILURE
+2026-12-06T15:07:58.0800000Z [INFO] ------------------------------------------------------------------------
+2026-12-06T15:07:58.8900000Z [INFO] Total time:  06:33 min
+2026-12-06T15:07:59.6690000Z [ERROR] Failed to execute goal on project billing-jobs: Could not collect dependencies for project com.example:billing-jobs:jar:1.12.0
+2026-12-06T15:08:00.5450000Z [ERROR] Failed to read artifact descriptor for com.example:invoice-templates:jar:2.0.1: Could not transfer artifact com.example:invoice-templates:pom:2.0.1 from/to internal (https://packages.example.com/maven): Connect to packages.example.com:443 [packages.example.com/192.0.2.15] failed: Connection timed out
+2026-12-06T15:08:00.7470000Z [ERROR] Re-run Maven using the -X switch to enable full debug logging.
+2026-12-06T15:08:01.5750000Z ##[error]Process completed with exit code 1.

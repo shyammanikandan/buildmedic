@@ -1,0 +1,44 @@
+2026-12-11T09:25:41.0520000Z ##[group]Run actions/checkout@v7
+2026-12-11T09:25:41.1290000Z with:
+2026-12-11T09:25:41.9720000Z   repository: example-org/orders-api
+2026-12-11T09:25:42.5230000Z   fetch-depth: 1
+2026-12-11T09:25:42.6220000Z ##[endgroup]
+2026-12-11T09:25:42.9990000Z Syncing repository: example-org/orders-api
+2026-12-11T09:25:43.5980000Z HEAD is now at 4be19c2 Add discount rules to checkout
+2026-12-11T09:25:43.6600000Z ##[group]Run npm ci
+2026-12-11T09:25:44.1820000Z npm ci
+2026-12-11T09:25:44.4040000Z shell: /usr/bin/bash -e {0}
+2026-12-11T09:25:44.4450000Z ##[endgroup]
+2026-12-11T09:25:44.5360000Z npm warn deprecated inflight@1.0.6: This module is not supported, and leaks memory.
+2026-12-11T09:25:44.9830000Z npm warn deprecated glob@7.2.3: Glob versions prior to v9 are no longer supported
+2026-12-11T09:25:45.4140000Z
+2026-12-11T09:25:45.4880000Z added 412 packages, and audited 413 packages in 9s
+2026-12-11T09:25:45.7370000Z
+2026-12-11T09:25:45.8320000Z 3 moderate severity vulnerabilities
+2026-12-11T09:25:46.3990000Z Run `npm audit` for details.
+2026-12-11T09:25:46.8360000Z ##[group]Run npm test
+2026-12-11T09:25:46.8990000Z npm test
+2026-12-11T09:25:47.7480000Z shell: /usr/bin/bash -e {0}
+2026-12-11T09:25:48.3300000Z ##[endgroup]
+2026-12-11T09:25:48.4590000Z
+2026-12-11T09:25:48.6900000Z > orders-api@2.3.0 test
+2026-12-11T09:25:49.3380000Z > vitest run
+2026-12-11T09:25:49.9830000Z
+2026-12-11T09:25:50.5820000Z  ✓ src/cart.test.ts (8 tests) 31ms
+2026-12-11T09:25:50.6480000Z  ✓ src/orders.test.ts (12 tests) 88ms
+2026-12-11T09:25:51.2410000Z  ❯ src/discount.test.ts (5 tests | 1 failed) 24ms
+2026-12-11T09:25:51.8430000Z    × applies the 10% discount above 100 euros 7ms
+2026-12-11T09:25:52.2520000Z      → expected 120 to be 108 // Object.is equality
+2026-12-11T09:25:52.3050000Z
+2026-12-11T09:25:52.5340000Z  FAIL  src/discount.test.ts > applies the 10% discount above 100 euros
+2026-12-11T09:25:52.5840000Z AssertionError: expected 120 to be 108 // Object.is equality
+2026-12-11T09:25:53.1570000Z  ❯ src/discount.test.ts:27:19
+2026-12-11T09:25:54.0390000Z      25|     const total = applyDiscount(120);
+2026-12-11T09:25:54.1780000Z      26|
+2026-12-11T09:25:54.4770000Z      27|     expect(total).toBe(108);
+2026-12-11T09:25:54.9090000Z        |                   ^
+2026-12-11T09:25:55.0590000Z
+2026-12-11T09:25:55.6150000Z  Test Files  1 failed | 2 passed (3)
+2026-12-11T09:25:55.7380000Z       Tests  1 failed | 24 passed (25)
+2026-12-11T09:25:56.3250000Z    Duration  1.12s
+2026-12-11T09:25:56.6430000Z ##[error]Process completed with exit code 1.

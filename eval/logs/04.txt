@@ -1,0 +1,29 @@
+2026-12-12T07:29:22.1750000Z ##[group]Run actions/checkout@v7
+2026-12-12T07:29:22.8030000Z with:
+2026-12-12T07:29:22.9250000Z   repository: example-org/file-gateway
+2026-12-12T07:29:23.4330000Z   fetch-depth: 1
+2026-12-12T07:29:23.4960000Z ##[endgroup]
+2026-12-12T07:29:23.7220000Z Syncing repository: example-org/file-gateway
+2026-12-12T07:29:24.5110000Z HEAD is now at 5d20b8e Add upload size limit
+2026-12-12T07:29:24.8080000Z ##[group]Run actions/setup-go@v6
+2026-12-12T07:29:24.9430000Z with:
+2026-12-12T07:29:25.7020000Z   go-version: 1.23
+2026-12-12T07:29:25.9580000Z ##[endgroup]
+2026-12-12T07:29:26.3680000Z Successfully set up Go version 1.23
+2026-12-12T07:29:26.7710000Z go version go1.23.4 linux/amd64
+2026-12-12T07:29:27.6660000Z ##[group]Run go mod download
+2026-12-12T07:29:28.1770000Z go mod download
+2026-12-12T07:29:28.2620000Z shell: /usr/bin/bash -e {0}
+2026-12-12T07:29:28.4350000Z ##[endgroup]
+2026-12-12T07:29:28.8970000Z ##[group]Run go vet ./internal/limits
+2026-12-12T07:29:29.3110000Z go vet ./internal/limits
+2026-12-12T07:29:29.8760000Z shell: /usr/bin/bash -e {0}
+2026-12-12T07:29:30.1630000Z ##[endgroup]
+2026-12-12T07:29:30.3060000Z ##[group]Run go build -o bin/gateway ./cmd/gateway
+2026-12-12T07:29:31.1470000Z go build -o bin/gateway ./cmd/gateway
+2026-12-12T07:29:31.5900000Z shell: /usr/bin/bash -e {0}
+2026-12-12T07:29:32.4770000Z ##[endgroup]
+2026-12-12T07:29:33.0430000Z # example.com/file-gateway/internal/upload
+2026-12-12T07:29:33.3310000Z internal/upload/handler.go:42:27: cannot use r.ContentLength (variable of type int64) as int value in argument to limits.Allow
+2026-12-12T07:29:34.0570000Z internal/upload/handler.go:51:3: undefined: writeTooLarge
+2026-12-12T07:29:34.4850000Z ##[error]Process completed with exit code 1.
