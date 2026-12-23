@@ -1,13 +1,5 @@
-# Builds the Docker image, pushes it to Amazon ECR (tagged with the commit SHA),
-# then deploys it to the ECS Express Mode service and waits until it's healthy.
-#
-# - Runs on every push to main (i.e. every merged PR) and on demand.
-# - CI is a separate workflow (ci.yml). The main ruleset only lets in PRs whose
-#   required "checks" passed on an up-to-date branch, so this doesn't re-run them.
-# - The AWS role trusts only the main branch: a manual run from another branch
-#   fails at "Configure AWS credentials". See infra/aws/README.md.
-# - ECR tags are immutable, so there is no "latest" tag, and pushing a SHA that
-#   already exists fails (the deploy job is then skipped).
+# Builds the image, pushes it to ECR tagged with the commit SHA, and deploys it to ECS.
+# Runs on every push to main; the AWS role trusts only main. See infra/aws/README.md.
 
 name: Deploy
 
@@ -20,7 +12,6 @@ permissions:
   id-token: write # needed to request the OIDC token for AWS
   contents: read
 
-# One deploy at a time. Never cancel a running deploy halfway; newer runs wait.
 concurrency:
   group: deploy
   cancel-in-progress: false
@@ -61,18 +52,10 @@ jobs:
       - name: Push image to ECR
         run: docker push "$IMAGE"
 
-      - name: Write image URI to job summary
-        run: |
-          {
-            echo "### Image pushed to ECR"
-            echo ""
-            echo "\`$IMAGE\`"
-          } >> "$GITHUB_STEP_SUMMARY"
-
   deploy:
     needs: push-image
     runs-on: ubuntu-latest
-    # Worst case: 5 min (start) + 20 min (stable) + 15 min (rollout incl. canary bake) + overhead.
+    # Worst case: 5 min (start) + 20 min (stable) + 15 min (rollout) + overhead.
     timeout-minutes: 45
     env:
       IMAGE: ${{ needs.push-image.outputs.image }}
@@ -101,8 +84,6 @@ jobs:
 
       - name: Update service image (keep port, env vars and secrets)
         run: |
-          # Read the live configuration. Exactly one active configuration is expected,
-          # because deploys never overlap (concurrency group "deploy").
           aws ecs describe-express-gateway-service --service-arn "$SERVICE_ARN" \
             --query 'service.activeConfigurations' --output json > active.json
           count=$(jq 'length' active.json)
@@ -110,7 +91,7 @@ jobs:
             echo "::error::Expected 1 active configuration, found $count. Is another deployment still in progress?"
             exit 1
           fi
-          # Copy the full primaryContainer and replace ONLY the image. Not printed: it lists env vars and secret ARNs.
+          # Not printed: it lists env vars and secret ARNs.
           jq --arg image "$IMAGE" '.[0].primaryContainer | .image = $image | del(.. | nulls)' active.json > primary-container.json
           aws ecs update-express-gateway-service --service-arn "$SERVICE_ARN" \
             --primary-container file://primary-container.json \
@@ -133,7 +114,7 @@ jobs:
 
       - name: Wait until the service is stable
         run: |
-          # Each waiter call polls for up to 10 minutes; allow two (20 minutes total).
+          # Each waiter call polls for up to 10 minutes, so allow two.
           for attempt in 1 2; do
             if aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE"; then
               exit 0
@@ -145,12 +126,9 @@ jobs:
 
       - name: Verify the new version is live and healthy
         run: |
-          # "Stable" isn't the end: Express Mode deploys as a canary with a bake time, so the
-          # rollout stays IN_PROGRESS for a few minutes after services-stable returns.
-          # Poll OUR deployment (the one running NEW_TASK_DEF), not "the PRIMARY one": an automatic
-          # rollback creates a new PRIMARY deployment with the old task definition that completes fine.
+          # Watch our task definition, not PRIMARY: a rollback makes a new PRIMARY (old version) that completes fine.
           interval=15
-          max_polls=60 # 60 x 15 s = 15 minutes
+          max_polls=60
           state="unknown"
           for poll in $(seq 1 "$max_polls"); do
             IFS=$'\t' read -r status state reason <<< "$(aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" \
@@ -159,14 +137,11 @@ jobs:
             echo "poll ${poll}/${max_polls}: status=${status} rolloutState=${state} (${reason:-no reason})"
 
             if [ "$status" = "None" ] || [ -z "$status" ]; then
-              state="REPLACED"
-              echo "ROLLOUT_STATE=$state" >> "$GITHUB_ENV"
               echo "::error::Deployment failed or was rolled back: the new deployment is no longer listed (it was replaced). Check the stopped tasks' reason and the app logs."
               exit 1
             fi
             case "$state" in
               COMPLETED)
-                echo "ROLLOUT_STATE=$state" >> "$GITHUB_ENV"
                 if [ "$status" != "PRIMARY" ]; then
                   echo "::error::Deployment completed but is not the primary deployment (status $status)."
                   exit 1
@@ -175,27 +150,11 @@ jobs:
                 exit 0
                 ;;
               FAILED)
-                echo "ROLLOUT_STATE=$state" >> "$GITHUB_ENV"
                 echo "::error::Deployment failed or was rolled back (rolloutState FAILED: ${reason}). Check the stopped tasks' reason and the app logs."
                 exit 1
                 ;;
             esac
             sleep "$interval"
           done
-          echo "ROLLOUT_STATE=TIMED_OUT (last: $state)" >> "$GITHUB_ENV"
           echo "::error::Timed out after 15 minutes waiting for the deployment to finish (last rolloutState: ${state}). Check the ECS console; ECS may still finish or roll back on its own."
           exit 1
-
-      - name: Write deploy result to job summary
-        if: always()
-        env:
-          RESULT: ${{ job.status }}
-        run: |
-          {
-            echo "### Deploy to ECS: ${RESULT}"
-            echo ""
-            echo "- Image: \`$IMAGE\`"
-            echo "- Service: \`${SERVICE:-unknown}\` (cluster \`${CLUSTER:-unknown}\`)"
-            echo "- Task definition: \`${NEW_TASK_DEF:-not started}\`"
-            echo "- Rollout state: \`${ROLLOUT_STATE:-unknown}\`"
-          } >> "$GITHUB_STEP_SUMMARY"
