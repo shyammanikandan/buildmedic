@@ -1,7 +1,13 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { explainLog } from "./explain.js";
-import { handleFailedRun, isFailedPullRequestRun, isValidSignature, parseWorkflowRun } from "./github.js";
+import {
+  type GitHubClient,
+  handleFailedRun,
+  isFailedPullRequestRun,
+  isValidSignature,
+  parseWorkflowRun,
+} from "./github.js";
 import type { LLMClient } from "./llm.js";
 
 const explainBodySchema = z.object({
@@ -9,7 +15,7 @@ const explainBodySchema = z.object({
 });
 
 // Builds the Express app with GET /health, POST /explain and POST /webhooks/github.
-export function createApp(llm: LLMClient, apiKey: string, webhookSecret: string) {
+export function createApp(llm: LLMClient, github: GitHubClient, apiKey: string, webhookSecret: string) {
   const app = express();
   const seenDeliveries = new Set<string>();
 
@@ -69,7 +75,7 @@ export function createApp(llm: LLMClient, apiKey: string, webhookSecret: string)
     seenDeliveries.add(deliveryId);
     res.status(202).json({ status: "accepted" });
 
-    handleFailedRun(event).catch(() => {
+    handleFailedRun(github, llm, event).catch(() => {
       seenDeliveries.delete(deliveryId); // so "Redeliver" on GitHub can try again
       console.error(`webhook: handling run ${event.workflow_run.id} failed`);
     });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { MAX_LOG_CHARS, SYSTEM_PROMPT, explainLog } from "./explain.js";
+import { MAX_LOG_CHARS, SYSTEM_PROMPT, explainLog, redactSecrets } from "./explain.js";
 
 const EXPLANATION = {
   category: "test_failure",
@@ -7,6 +7,33 @@ const EXPLANATION = {
   fix: "Update the expected value.",
   confidence: "high",
 };
+
+// Joined from parts, so secret scanning doesn't mistake it for a real token.
+const FAKE_TOKEN = "ghp" + "_" + "a".repeat(36);
+
+describe("redactSecrets", () => {
+  it("redacts a GitHub token, a password in a URL and a password=value", () => {
+    const log = [
+      `Using ${FAKE_TOKEN} to log in`,
+      "Connecting to postgres://app:" + "hunter2" + "@localhost:5432/test",
+      "DB_PASSWORD=" + "hunter2" + " npm test",
+    ].join("\n");
+
+    expect(redactSecrets(log)).toBe(
+      [
+        "Using [REDACTED] to log in",
+        "Connecting to postgres://app:[REDACTED]@localhost:5432/test",
+        "DB_PASSWORD=[REDACTED] npm test",
+      ].join("\n"),
+    );
+  });
+
+  it("leaves a normal log unchanged", () => {
+    const log = "npm ERR! Test failed.\nFAIL src/app.test.ts:12:5\nError: connect ECONNREFUSED 127.0.0.1:4000";
+
+    expect(redactSecrets(log)).toBe(log);
+  });
+});
 
 describe("explainLog", () => {
   it("sends the log inside <log> tags", async () => {
@@ -36,5 +63,13 @@ describe("explainLog", () => {
 
     expect(result).toEqual(EXPLANATION);
     expect(llm.complete).toHaveBeenCalledTimes(2);
+  });
+
+  it("sends the redacted log to the LLM", async () => {
+    const llm = { complete: vi.fn(async () => JSON.stringify(EXPLANATION)) };
+
+    await explainLog(llm, `Using ${FAKE_TOKEN} to log in`);
+
+    expect(llm.complete).toHaveBeenCalledWith(SYSTEM_PROMPT, "<log>\nUsing [REDACTED] to log in\n</log>");
   });
 });

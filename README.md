@@ -2,7 +2,7 @@
 
 BuildMedic explains failed CI builds. You send it the log of a failed job, and an LLM answers with the likely cause and a fix.
 
-Planned: fetching logs with secret redaction, and PR comments.
+Planned: PR comments.
 
 ## Run locally
 
@@ -11,7 +11,7 @@ Requires Node.js 22 or newer.
 ```sh
 npm install
 npm test                # no env vars or network needed: tests use a fake LLM
-cp .env.example .env    # then fill in OPENAI_API_KEY, OPENAI_MODEL, BUILDMEDIC_API_KEY, GITHUB_WEBHOOK_SECRET
+cp .env.example .env    # then fill in OPENAI_API_KEY, OPENAI_MODEL, BUILDMEDIC_API_KEY, GITHUB_WEBHOOK_SECRET, GITHUB_TOKEN
 npm run dev             # http://localhost:3000
 ```
 
@@ -20,6 +20,8 @@ The server refuses to start if a required variable is missing. Never commit `.en
 ## Explain a failed CI log
 
 `POST /explain` needs the `x-api-key` header to match `BUILDMEDIC_API_KEY`. Long logs are trimmed, keeping the end.
+
+Before a log goes to the LLM, common secrets are replaced with `[REDACTED]`: GitHub tokens, AWS access key IDs, OpenAI keys, Bearer tokens, passwords in URLs, private keys, and values after names like `password` or `token`. This works by pattern, so it can miss a secret in an unusual format.
 
 ```sh
 curl -s http://localhost:3000/explain \
@@ -46,9 +48,11 @@ curl -s http://localhost:3000/explain \
 
 ## GitHub webhook
 
-`POST /webhooks/github` receives failed CI runs from GitHub. For now it only logs the repository name, run ID and PR number.
+`POST /webhooks/github` receives failed CI runs from GitHub. It downloads the log of the first failed job, redacts it and explains it. For now it only logs the repository name, run ID, PR number, category and confidence.
 
-To set it up, open the repository's **Settings → Webhooks → Add webhook**:
+`GITHUB_TOKEN` is a fine-grained personal access token for the repository whose builds fail, with the **Actions: Read-only** permission.
+
+To set up the webhook, open that repository's **Settings → Webhooks → Add webhook**:
 
 - Payload URL: `<service URL>/webhooks/github`
 - Content type: `application/json`

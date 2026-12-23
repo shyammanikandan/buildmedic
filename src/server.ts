@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createApp } from "./app.js";
+import { createGitHubClient } from "./github.js";
 import { createOpenAIClient } from "./llm.js";
 
 const configSchema = z.object({
@@ -7,13 +8,15 @@ const configSchema = z.object({
   OPENAI_MODEL: z.string().min(1),
   BUILDMEDIC_API_KEY: z.string().min(1),
   GITHUB_WEBHOOK_SECRET: z.string().min(1),
+  GITHUB_TOKEN: z.string().min(1),
 });
 
 const config = configSchema.parse(process.env);
 const port = Number(process.env.PORT) || 3000;
 
 const llm = createOpenAIClient(config.OPENAI_API_KEY, config.OPENAI_MODEL);
-const app = createApp(llm, config.BUILDMEDIC_API_KEY, config.GITHUB_WEBHOOK_SECRET);
+const github = createGitHubClient(config.GITHUB_TOKEN);
+const app = createApp(llm, github, config.BUILDMEDIC_API_KEY, config.GITHUB_WEBHOOK_SECRET);
 
 const server = app.listen(port, (error) => {
   if (error) throw error;

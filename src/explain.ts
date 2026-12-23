@@ -25,15 +25,42 @@ Rules:
 - If the log does not show a clear cause, use category "other" and confidence "low", and say in cause what information is missing.
 - Do not repeat secrets, tokens, passwords or keys that may appear in the log.`;
 
+const SECRET_PATTERNS: [RegExp, string][] = [
+  // Private key blocks
+  [/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g, "[REDACTED]"],
+  // GitHub tokens, AWS access key IDs, OpenAI keys
+  [/\b(gh[pousr]_|github_pat_)\w+/g, "[REDACTED]"],
+  [/\b(AKIA|ASIA)[A-Z0-9]{16}\b/g, "[REDACTED]"],
+  [/\bsk-[\w-]{20,}/g, "[REDACTED]"],
+  // Bearer tokens
+  [/(\bBearer\s+)[\w.~+/=-]+/gi, "$1[REDACTED]"],
+  // Passwords inside URLs
+  [/(:\/\/[^\s:@/]*:)[^\s@/]+@/g, "$1[REDACTED]@"],
+  // Values after names like password, secret, token or api_key
+  [
+    /((?:password|passwd|secret|token|api[_-]?key)\w{0,30}["']?[ \t]*[=:][ \t]*)("[^"\n]*"|'[^'\n]*'|\S+)/gi,
+    "$1[REDACTED]",
+  ],
+];
+
+// Replaces secrets in the log with [REDACTED].
+export function redactSecrets(log: string): string {
+  let result = log;
+  for (const [pattern, replacement] of SECRET_PATTERNS) {
+    result = result.replace(pattern, replacement);
+  }
+  return result;
+}
+
 // Asks the LLM once. Throws if the call fails or the answer doesn't match the schema.
 async function askLLM(llm: LLMClient, userMessage: string): Promise<Explanation> {
   const answer = await llm.complete(SYSTEM_PROMPT, userMessage);
   return explanationSchema.parse(JSON.parse(answer));
 }
 
-// Sends the end of the log to the LLM and returns its explanation. Tries twice at most.
+// Sends the end of the redacted log to the LLM and returns its explanation. Tries twice at most.
 export async function explainLog(llm: LLMClient, log: string): Promise<Explanation> {
-  const lastPart = log.slice(-MAX_LOG_CHARS);
+  const lastPart = redactSecrets(log).slice(-MAX_LOG_CHARS);
   const userMessage = `<log>\n${lastPart}\n</log>`;
 
   try {
