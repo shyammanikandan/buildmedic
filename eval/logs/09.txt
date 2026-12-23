@@ -1,0 +1,43 @@
+2026-12-11T10:30:39.6270000Z ##[group]Run actions/checkout@v7
+2026-12-11T10:30:40.4900000Z with:
+2026-12-11T10:30:40.4940000Z   repository: example-org/docs-search
+2026-12-11T10:30:40.9870000Z   fetch-depth: 1
+2026-12-11T10:30:41.6580000Z ##[endgroup]
+2026-12-11T10:30:42.0130000Z Syncing repository: example-org/docs-search
+2026-12-11T10:30:42.8340000Z HEAD is now at 6b81d4c Deploy to staging from CI
+2026-12-11T10:30:43.4950000Z ##[group]Run npm ci
+2026-12-11T10:30:43.5840000Z npm ci
+2026-12-11T10:30:44.4410000Z shell: /usr/bin/bash -e {0}
+2026-12-11T10:30:45.1200000Z ##[endgroup]
+2026-12-11T10:30:45.2450000Z added 197 packages, and audited 198 packages in 5s
+2026-12-11T10:30:45.6450000Z found 0 vulnerabilities
+2026-12-11T10:30:46.4490000Z ##[group]Run npm test
+2026-12-11T10:30:47.1800000Z npm test
+2026-12-11T10:30:47.9510000Z shell: /usr/bin/bash -e {0}
+2026-12-11T10:30:48.1580000Z ##[endgroup]
+2026-12-11T10:30:48.6500000Z > docs-search@0.9.0 test
+2026-12-11T10:30:48.8350000Z > vitest run
+2026-12-11T10:30:49.2820000Z
+2026-12-11T10:30:50.0930000Z  Test Files  6 passed (6)
+2026-12-11T10:30:50.7470000Z       Tests  41 passed (41)
+2026-12-11T10:30:51.0900000Z ##[group]Run npm run build
+2026-12-11T10:30:51.1810000Z npm run build
+2026-12-11T10:30:52.0040000Z shell: /usr/bin/bash -e {0}
+2026-12-11T10:30:52.7460000Z ##[endgroup]
+2026-12-11T10:30:53.1540000Z > docs-search@0.9.0 build
+2026-12-11T10:30:53.6310000Z > tsc -p tsconfig.build.json
+2026-12-11T10:30:54.0450000Z ##[group]Run node scripts/deploy.js --env staging
+2026-12-11T10:30:54.8090000Z node scripts/deploy.js --env staging
+2026-12-11T10:30:54.8980000Z shell: /usr/bin/bash -e {0}
+2026-12-11T10:30:55.6430000Z ##[endgroup]
+2026-12-11T10:30:55.8080000Z Reading deploy/staging.yml
+2026-12-11T10:30:55.9850000Z YAMLParseError: Nested mappings are not allowed in compact mappings at line 9, column 12:
+2026-12-11T10:30:56.1180000Z
+2026-12-11T10:30:56.1490000Z   replicas: 2
+2026-12-11T10:30:56.3060000Z   healthPath: path: /health
+2026-12-11T10:30:56.9130000Z               ^
+2026-12-11T10:30:57.3920000Z
+2026-12-11T10:30:58.2200000Z     at parseSettings (scripts/deploy.js:22:15)
+2026-12-11T10:30:58.8940000Z     at main (scripts/deploy.js:48:20)
+2026-12-11T10:30:59.0460000Z Deploy stopped: deploy/staging.yml could not be read.
+2026-12-11T10:30:59.6750000Z ##[error]Process completed with exit code 1.

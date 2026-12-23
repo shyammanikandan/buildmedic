@@ -1,0 +1,49 @@
+2026-12-11T18:28:18.6260000Z ##[group]Run actions/checkout@v7
+2026-12-11T18:28:18.7030000Z with:
+2026-12-11T18:28:18.8260000Z   repository: example-org/inventory-service
+2026-12-11T18:28:19.3530000Z   fetch-depth: 1
+2026-12-11T18:28:19.7840000Z ##[endgroup]
+2026-12-11T18:28:19.9550000Z Syncing repository: example-org/inventory-service
+2026-12-11T18:28:20.7330000Z HEAD is now at 91c3e7a Send stock alerts by email
+2026-12-11T18:28:21.0860000Z ##[group]Run npm ci
+2026-12-11T18:28:21.2440000Z npm ci
+2026-12-11T18:28:21.7470000Z shell: /usr/bin/bash -e {0}
+2026-12-11T18:28:22.1810000Z ##[endgroup]
+2026-12-11T18:28:22.2240000Z added 288 packages, and audited 289 packages in 6s
+2026-12-11T18:28:22.9110000Z found 0 vulnerabilities
+2026-12-11T18:28:22.9930000Z ##[group]Run npm run build
+2026-12-11T18:28:23.7780000Z npm run build
+2026-12-11T18:28:24.3520000Z shell: /usr/bin/bash -e {0}
+2026-12-11T18:28:24.9410000Z ##[endgroup]
+2026-12-11T18:28:25.7520000Z > inventory-service@1.8.0 build
+2026-12-11T18:28:26.6510000Z > tsc -p tsconfig.build.json
+2026-12-11T18:28:27.4910000Z ##[group]Run npm run test:integration
+2026-12-11T18:28:27.8150000Z npm run test:integration
+2026-12-11T18:28:28.1660000Z shell: /usr/bin/bash -e {0}
+2026-12-11T18:28:28.8800000Z env:
+2026-12-11T18:28:29.2410000Z   NODE_ENV: test
+2026-12-11T18:28:29.8520000Z   DATABASE_URL: postgres://localhost:5432/inventory_test
+2026-12-11T18:28:30.3630000Z   SMTP_HOST:
+2026-12-11T18:28:30.9590000Z ##[endgroup]
+2026-12-11T18:28:31.7780000Z > inventory-service@1.8.0 test:integration
+2026-12-11T18:28:32.2480000Z > node dist/migrate.js && vitest run --dir test/integration
+2026-12-11T18:28:32.3210000Z
+2026-12-11T18:28:33.1840000Z [migrate] 14 migrations already applied
+2026-12-11T18:28:33.2820000Z  RUN  v5.1.2 /home/runner/work/inventory-service/inventory-service
+2026-12-11T18:28:33.5610000Z
+2026-12-11T18:28:34.0490000Z [server] Loading settings from environment
+2026-12-11T18:28:34.7650000Z [server] Error: Missing required environment variable: SMTP_HOST
+2026-12-11T18:28:35.4480000Z [server]     at loadSettings (dist/settings.js:18:11)
+2026-12-11T18:28:35.5170000Z [server]     at dist/server.js:7:18
+2026-12-11T18:28:35.5820000Z [server] exited with code 1 before listening on port 4000
+2026-12-11T18:28:36.3330000Z
+2026-12-11T18:28:37.0540000Z  FAIL  test/integration/stock.test.ts > GET /stock returns the current stock
+2026-12-11T18:28:37.3740000Z Error: connect ECONNREFUSED 127.0.0.1:4000
+2026-12-11T18:28:38.0390000Z  FAIL  test/integration/stock.test.ts > POST /stock/adjust updates the quantity
+2026-12-11T18:28:38.6330000Z Error: connect ECONNREFUSED 127.0.0.1:4000
+2026-12-11T18:28:39.3330000Z  FAIL  test/integration/alerts.test.ts > sends an alert when stock is low
+2026-12-11T18:28:40.1770000Z Error: connect ECONNREFUSED 127.0.0.1:4000
+2026-12-11T18:28:40.6360000Z
+2026-12-11T18:28:40.9300000Z  Test Files  2 failed (2)
+2026-12-11T18:28:41.6660000Z       Tests  3 failed (3)
+2026-12-11T18:28:42.0640000Z ##[error]Process completed with exit code 1.

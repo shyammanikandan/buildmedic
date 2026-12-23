@@ -2,7 +2,7 @@
 
 BuildMedic explains failed CI builds. You send it the log of a failed job, and an LLM answers with the likely cause and a fix.
 
-Planned: an evaluation script, GitHub webhooks, fetching logs with secret redaction, and PR comments.
+Planned: GitHub webhooks, fetching logs with secret redaction, and PR comments.
 
 ## Run locally
 
@@ -37,12 +37,20 @@ curl -s http://localhost:3000/explain \
 }
 ```
 
-| Status | Meaning |
-| --- | --- |
-| `400` | Missing or empty `log`, or invalid JSON |
-| `401` | Missing or wrong `x-api-key` |
-| `413` | Body larger than 200 KB |
-| `502` | The LLM call failed or its answer was invalid, twice |
+| Status | Meaning                                              |
+| ------ | ---------------------------------------------------- |
+| `400`  | Missing or empty `log`, or invalid JSON              |
+| `401`  | Missing or wrong `x-api-key`                         |
+| `413`  | Body larger than 200 KB                              |
+| `502`  | The LLM call failed or its answer was invalid, twice |
+
+## Evaluation
+
+`npm run eval` sends the 10 made-up logs in [eval/logs/](eval/logs/) to the LLM and compares each category with the expected one in [eval/expected.json](eval/expected.json). Fill in every expected category first. It needs `.env` and calls the paid OpenAI API, so it doesn't run in CI.
+
+It measures how often BuildMedic picks the right category. It doesn't check whether the cause or the fix is right. With only 10 logs it's a rough check, and the score can change a little between runs.
+
+Score: _not filled in yet_
 
 ## Docker
 
@@ -53,3 +61,10 @@ curl http://localhost:3000/health
 ```
 
 Design decisions: [docs/decisions/](docs/decisions/). AWS setup: [infra/aws/README.md](infra/aws/README.md).
+
+Score: 7 out of 10 correct (gpt-4.1-mini, 23 Dec 2026).
+
+- After the first run I reread the logs and corrected two of my own labels (03 and 07).
+- Wrong: a full disk during a Docker build was labelled `build_error` instead of `other`.
+- Confidence was `high` for every log, even the wrong one, so it isn't a reliable signal yet.
+- 10 made-up logs is a small set. It shows clear mistakes, not real-world accuracy.

@@ -1,0 +1,50 @@
+2026-12-13T13:06:30.6520000Z ##[group]Run actions/checkout@v7
+2026-12-13T13:06:31.0650000Z with:
+2026-12-13T13:06:31.1310000Z   repository: example-org/booking-web
+2026-12-13T13:06:31.3290000Z   fetch-depth: 1
+2026-12-13T13:06:31.4000000Z ##[endgroup]
+2026-12-13T13:06:31.6160000Z Syncing repository: example-org/booking-web
+2026-12-13T13:06:32.0700000Z HEAD is now at 27ab4d9 Show local time on the booking page
+2026-12-13T13:06:32.2390000Z ##[group]Run npm ci
+2026-12-13T13:06:32.3540000Z npm ci
+2026-12-13T13:06:32.7050000Z shell: /usr/bin/bash -e {0}
+2026-12-13T13:06:33.3230000Z ##[endgroup]
+2026-12-13T13:06:33.3790000Z npm warn ERESOLVE overriding peer dependency
+2026-12-13T13:06:33.4860000Z npm warn While resolving: date-picker-lite@3.1.0
+2026-12-13T13:06:33.4890000Z npm warn Found: react@19.1.0
+2026-12-13T13:06:34.0720000Z npm warn node_modules/react
+2026-12-13T13:06:34.2290000Z npm warn   react@"^19.1.0" from the root project
+2026-12-13T13:06:34.7810000Z npm warn Could not resolve dependency:
+2026-12-13T13:06:34.8870000Z npm warn peer react@"^18.0.0" from date-picker-lite@3.1.0
+2026-12-13T13:06:35.2620000Z npm warn node_modules/date-picker-lite
+2026-12-13T13:06:35.8930000Z
+2026-12-13T13:06:35.9220000Z added 634 packages, and audited 635 packages in 14s
+2026-12-13T13:06:35.9970000Z found 0 vulnerabilities
+2026-12-13T13:06:36.8950000Z ##[group]Run npm run build
+2026-12-13T13:06:37.1100000Z npm run build
+2026-12-13T13:06:37.7410000Z shell: /usr/bin/bash -e {0}
+2026-12-13T13:06:38.1290000Z ##[endgroup]
+2026-12-13T13:06:38.2840000Z > booking-web@4.0.2 build
+2026-12-13T13:06:38.9360000Z > vite build
+2026-12-13T13:06:39.1970000Z
+2026-12-13T13:06:39.5550000Z ✓ 512 modules transformed.
+2026-12-13T13:06:40.1740000Z ✓ built in 3.41s
+2026-12-13T13:06:40.5490000Z ##[group]Run npm test
+2026-12-13T13:06:41.0370000Z npm test
+2026-12-13T13:06:41.1650000Z shell: /usr/bin/bash -e {0}
+2026-12-13T13:06:41.2860000Z ##[endgroup]
+2026-12-13T13:06:42.1580000Z > booking-web@4.0.2 test
+2026-12-13T13:06:42.6600000Z > vitest run
+2026-12-13T13:06:43.1400000Z
+2026-12-13T13:06:43.6340000Z  ✓ src/components/DatePicker.test.tsx (9 tests) 142ms
+2026-12-13T13:06:44.1320000Z  ✓ src/api/bookings.test.ts (11 tests) 37ms
+2026-12-13T13:06:44.4540000Z  ❯ src/lib/formatTime.test.ts (4 tests | 1 failed) 12ms
+2026-12-13T13:06:44.5440000Z    × formats a booking time in the visitor's time zone 5ms
+2026-12-13T13:06:44.6940000Z
+2026-12-13T13:06:44.8010000Z  FAIL  src/lib/formatTime.test.ts > formats a booking time in the visitor's time zone
+2026-12-13T13:06:45.5710000Z AssertionError: expected '09:00' to be '10:00' // Object.is equality
+2026-12-13T13:06:45.9240000Z  ❯ src/lib/formatTime.test.ts:19:52
+2026-12-13T13:06:46.6850000Z
+2026-12-13T13:06:46.9590000Z  Test Files  1 failed | 2 passed (3)
+2026-12-13T13:06:47.4520000Z       Tests  1 failed | 23 passed (24)
+2026-12-13T13:06:48.3030000Z ##[error]Process completed with exit code 1.

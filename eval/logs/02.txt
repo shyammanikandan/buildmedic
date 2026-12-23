@@ -1,0 +1,35 @@
+2026-12-18T17:11:06.5980000Z ##[group]Run actions/checkout@v7
+2026-12-18T17:11:07.1850000Z with:
+2026-12-18T17:11:07.8420000Z   repository: example-org/report-builder
+2026-12-18T17:11:08.0370000Z   fetch-depth: 1
+2026-12-18T17:11:08.4210000Z ##[endgroup]
+2026-12-18T17:11:08.5230000Z Syncing repository: example-org/report-builder
+2026-12-18T17:11:09.0860000Z HEAD is now at a07d5f1 Move chart export to the new API
+2026-12-18T17:11:09.8180000Z ##[group]Run actions/setup-python@v6
+2026-12-18T17:11:09.8850000Z with:
+2026-12-18T17:11:10.4650000Z   python-version: 3.12
+2026-12-18T17:11:10.5290000Z ##[endgroup]
+2026-12-18T17:11:11.1650000Z Successfully set up CPython (3.12.8)
+2026-12-18T17:11:11.3780000Z ##[group]Run pip install -r requirements.txt
+2026-12-18T17:11:11.8890000Z pip install -r requirements.txt
+2026-12-18T17:11:12.5880000Z shell: /usr/bin/bash -e {0}
+2026-12-18T17:11:13.1350000Z ##[endgroup]
+2026-12-18T17:11:13.5750000Z Collecting flask==3.0.3 (from -r requirements.txt (line 1))
+2026-12-18T17:11:14.3730000Z   Downloading flask-3.0.3-py3-none-any.whl (101 kB)
+2026-12-18T17:11:14.6970000Z Collecting numpy==2.1.0 (from -r requirements.txt (line 2))
+2026-12-18T17:11:15.1760000Z   Downloading numpy-2.1.0-cp312-cp312-manylinux_2_17_x86_64.whl (16.0 MB)
+2026-12-18T17:11:15.7780000Z Collecting chart-export==1.4.0 (from -r requirements.txt (line 3))
+2026-12-18T17:11:16.2450000Z   Downloading chart_export-1.4.0-py3-none-any.whl (38 kB)
+2026-12-18T17:11:16.6180000Z INFO: pip is looking at multiple versions of chart-export to determine which version is compatible with other requirements. This could take a while.
+2026-12-18T17:11:16.9270000Z ERROR: Cannot install -r requirements.txt (line 3) and numpy==2.1.0 because these package versions have conflicting requirements.
+2026-12-18T17:11:17.1840000Z
+2026-12-18T17:11:18.0000000Z The conflict is caused by:
+2026-12-18T17:11:18.1870000Z     The user requested numpy==2.1.0
+2026-12-18T17:11:18.9050000Z     chart-export 1.4.0 depends on numpy<2.0 and >=1.24
+2026-12-18T17:11:19.7060000Z
+2026-12-18T17:11:19.9580000Z To fix this you could try to:
+2026-12-18T17:11:20.0440000Z 1. loosen the range of package versions you've specified
+2026-12-18T17:11:20.6350000Z 2. remove package versions to allow pip to attempt to solve the dependency conflict
+2026-12-18T17:11:20.9450000Z
+2026-12-18T17:11:21.4850000Z ERROR: ResolutionImpossible: for help visit https://pip.pypa.io/en/latest/topics/dependency-resolution/#dealing-with-dependency-conflicts
+2026-12-18T17:11:21.9940000Z ##[error]Process completed with exit code 1.

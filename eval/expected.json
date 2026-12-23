@@ -1,0 +1,12 @@
+{
+  "01.txt": "test_failure",
+  "02.txt": "dependency",
+  "03.txt": "config",
+  "04.txt": "build_error",
+  "05.txt": "other",
+  "06.txt": "test_failure",
+  "07.txt": "network",
+  "08.txt": "dependency",
+  "09.txt": "config",
+  "10.txt": "build_error"
+}
