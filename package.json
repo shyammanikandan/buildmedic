@@ -16,6 +16,7 @@
     "lint": "eslint ."
   },
   "dependencies": {
+    "@octokit/webhooks-methods": "^6.0.0",
     "express": "^5.3.0",
     "openai": "^7.77.0",
     "zod": "^4.6.7"

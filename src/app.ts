@@ -1,15 +1,17 @@
 import express, { type NextFunction, type Request, type Response } from "express";
 import { z } from "zod";
 import { explainLog } from "./explain.js";
+import { handleFailedRun, isFailedPullRequestRun, isValidSignature, parseWorkflowRun } from "./github.js";
 import type { LLMClient } from "./llm.js";
 
 const explainBodySchema = z.object({
   log: z.string().trim().min(1),
 });
 
-// Builds the Express app with GET /health and POST /explain.
-export function createApp(llm: LLMClient, apiKey: string) {
+// Builds the Express app with GET /health, POST /explain and POST /webhooks/github.
+export function createApp(llm: LLMClient, apiKey: string, webhookSecret: string) {
   const app = express();
+  const seenDeliveries = new Set<string>();
 
   app.get("/health", (req, res) => {
     res.json({ status: "ok", uptime: process.uptime() });
@@ -37,6 +39,40 @@ export function createApp(llm: LLMClient, apiKey: string) {
       console.error("explain: LLM call failed");
       res.status(502).json({ error: "Failed to generate explanation" });
     }
+  });
+
+  app.post("/webhooks/github", express.raw({ type: "*/*", limit: "1mb" }), async (req, res) => {
+    const body = req.body?.toString() ?? "";
+
+    if (!(await isValidSignature(webhookSecret, body, req.get("x-hub-signature-256")))) {
+      res.status(401).json({ error: "Invalid signature" });
+      return;
+    }
+
+    if (req.get("x-github-event") !== "workflow_run") {
+      res.json({ status: "ignored" });
+      return;
+    }
+
+    const event = parseWorkflowRun(body);
+    if (!event) {
+      res.status(400).json({ error: "Invalid payload" });
+      return;
+    }
+
+    const deliveryId = req.get("x-github-delivery") ?? "";
+    if (!isFailedPullRequestRun(event) || seenDeliveries.has(deliveryId)) {
+      res.json({ status: "ignored" });
+      return;
+    }
+
+    seenDeliveries.add(deliveryId);
+    res.status(202).json({ status: "accepted" });
+
+    handleFailedRun(event).catch(() => {
+      seenDeliveries.delete(deliveryId); // so "Redeliver" on GitHub can try again
+      console.error(`webhook: handling run ${event.workflow_run.id} failed`);
+    });
   });
 
   // Replaces Express's default error handler, which logs part of the request body.
